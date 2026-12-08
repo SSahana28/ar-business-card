@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ card.name }} ({{ card.card_id }}) — AR Business Card{% endblock %}
+
+{% block content %}
+<section class="mt-3">
+  <div class="flex-between mb-2">
+    <div>
+      <span class="pill">Interactive 3D AR Digital Card</span>
+      <h1 style="margin: 8px 0 4px;">{{ card.name }}</h1>
+      <p class="muted" style="margin: 0;">Card ID: <strong>{{ card.card_id }}</strong> &bull; {{ card.designation }}{% if card.company %} at {{ card.company }}{% endif %}</p>
+    </div>
+    <div class="flex gap-1" style="flex-wrap:wrap;">
+      <a href="/scanner?card={{ card.card_id }}" class="btn btn-primary">View in AR Camera</a>
+      <a href="/api/cards/{{ card.card_id }}/vcard" class="btn btn-emerald" id="top-vcard-btn">Save Contact (.vcf)</a>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="grid-template-columns: 1.2fr 0.9fr; align-items: start;">
+    <!-- 3D Spatial Card & Action Nodes -->
+    <div class="grid" style="gap: 20px;">
+      <div class="ar-stage">
+        <div id="main-spatial-card" class="spatial-card theme-{{ card.template }}">
+          <span class="fiducial fid-tl"></span>
+          <span class="fiducial fid-tr"></span>
+          <span class="fiducial fid-bl"></span>
+          <span class="fiducial fid-br"></span>
+
+          <div class="flex-between">
+            <span class="pill">{{ card.card_id }}</span>
+            <span class="pill pill-emerald">VERIFIED DYNAMIC PROFILE</span>
+          </div>
+
+          <div class="flex gap-2 mt-2" style="align-items: center;">
+            {% if card.avatar_url %}
+              <img src="{{ card.avatar_url }}" class="avatar-circle" alt="{{ card.name }}" />
+            {% else %}
+              <div class="avatar-circle" id="initials-avatar">AR</div>
+            {% endif %}
+            <div>
+              <h2 style="margin: 0;">{{ card.name }}</h2>
+              {% if card.designation %}
+                <div style="color: var(--card-accent, var(--accent)); font-weight: 700;">{{ card.designation }}</div>
+              {% endif %}
+              {% if card.company %}
+                <div style="color: var(--card-muted, var(--muted));">{{ card.company }}</div>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if card.bio %}
+            <p class="mt-2" style="color: var(--card-muted, var(--muted)); margin-bottom: 0;">{{ card.bio }}</p>
+          {% endif %}
+
+          <div class="action-grid">
+            {% if card.phone %}
+              <a href="tel:{{ card.phone }}" class="action-node tracked-action" data-ev="click_phone">
+                <span class="action-icon">&#128222;</span>
+                <span>Call</span>
+              </a>
+            {% endif %}
+            {% if card.email %}
+              <a href="mailto:{{ card.email }}" class="action-node tracked-action" data-ev="click_email">
+                <span class="action-icon">&#9993;</span>
+                <span>Email</span>
+              </a>
+            {% endif %}
+            {% if card.location %}
+              <a href="https://www.google.com/maps/search/?api=1&query={{ card.location | urlencode }}" target="_blank" rel="noopener" class="action-node tracked-action" data-ev="click_location">
+                <span class="action-icon">&#128205;</span>
+                <span>Maps</span>
+              </a>
+            {% endif %}
+            {% if card.website %}
+              <a href="{{ card.website }}" target="_blank" rel="noopener" class="action-node tracked-action" data-ev="click_website">
+                <span class="action-icon">&#127760;</span>
+                <span>Website</span>
+              </a>
+            {% endif %}
+            {% if card.linkedin %}
+              <a href="{{ card.linkedin }}" target="_blank" rel="noopener" class="action-node tracked-action" data-ev="click_linkedin">
+                <span class="action-icon">&#128101;</span>
+                <span>LinkedIn</span>
+              </a>
+            {% endif %}
+            {% if card.github %}
+              <a href="{{ card.github }}" target="_blank" rel="noopener" class="action-node tracked-action" data-ev="click_github">
+                <span class="action-icon">&#128187;</span>
+                <span>GitHub</span>
+              </a>
+            {% endif %}
+            {% if card.instagram %}
+              <a href="{{ card.instagram }}" target="_blank" rel="noopener" class="action-node tracked-action" data-ev="click_instagram">
+                <span class="action-icon">&#128247;</span>
+                <span>Instagram</span>
+              </a>
+            {% endif %}
+            <a href="/api/cards/{{ card.card_id }}/vcard" class="action-node">
+              <span class="action-icon">&#128190;</span>
+              <span>Save vCard</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {% if card.video_url %}
+      <div class="panel">
+        <h3 style="margin-top:0;">Introduction Video</h3>
+        <video src="{{ card.video_url }}" controls style="width:100%; border-radius:12px;" id="intro-video"></video>
+      </div>
+      {% endif %}
+
+      {% if card.portfolio %}
+      <div class="panel">
+        <h3 style="margin-top:0;">Featured Portfolio &amp; Projects</h3>
+        <div class="grid" style="gap:12px;">
+          {% for item in card.portfolio %}
+          <div class="panel" style="padding:14px; background:rgba(2,6,23,0.45);">
+            <div class="flex-between">
+              <strong>{{ item.title }}</strong>
+              {% if item.url %}
+                <a href="{{ item.url }}" target="_blank" rel="noopener" class="btn btn-sm tracked-action" data-ev="click_portfolio">Open Project</a>
+              {% endif %}
+            </div>
+            {% if item.description %}
+              <p class="muted" style="margin:6px 0 0; font-size:0.88rem;">{{ item.description }}</p>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Printable Card & QR Share Panel -->
+    <div class="grid" style="gap: 20px;">
+      <div class="panel">
+        <h3 style="margin-top:0;">Printable AR Business Card</h3>
+        <p class="muted" style="font-size:0.86rem;">Print or share this card. Scanning the QR or loading ID <strong>{{ card.card_id }}</strong> fetches live updates without rebuilding any app.</p>
+        <img src="/api/cards/{{ card.card_id }}/printable.png" alt="Printable AR Card" style="width:100%; border-radius:12px; border:1px solid var(--border);" />
+        <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
+          <a href="/api/cards/{{ card.card_id }}/printable.png?download=1" class="btn btn-primary btn-sm">Download Card PNG</a>
+          <a href="/api/cards/{{ card.card_id }}/qr.png" target="_blank" class="btn btn-sm">QR Code PNG</a>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-top:0;">Direct Contact Details</h3>
+        <div class="grid" style="gap:8px; font-size:0.92rem;">
+          {% if card.phone %}<div><span class="muted">Phone:</span> {{ card.phone }}</div>{% endif %}
+          {% if card.email %}<div><span class="muted">Email:</span> {{ card.email }}</div>{% endif %}
+          {% if card.location %}<div><span class="muted">Location:</span> {{ card.location }}</div>{% endif %}
+          {% if card.website %}<div><span class="muted">Website:</span> <a href="{{ card.website }}" target="_blank" rel="noopener">{{ card.website }}</a></div>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const CARD_DATA = {{ card | tojson }};
+  document.addEventListener("DOMContentLoaded", () => {
+    ARCardApp.cacheCard(CARD_DATA);
+    ARCardApp.attachTilt(document.getElementById("main-spatial-card"));
+
+    const avatar = document.getElementById("initials-avatar");
+    if (avatar) avatar.textContent = ARCardApp.initials(CARD_DATA.name);
+
+    const src = new URLSearchParams(window.location.search).get("src") || "direct";
+    document.querySelectorAll(".tracked-action").forEach((el) => {
+      el.addEventListener("click", () => {
+        ARCardApp.recordEvent(CARD_DATA.card_id, el.dataset.ev, src);
+      });
+    });
+
+    const vid = document.getElementById("intro-video");
+    if (vid) {
+      vid.addEventListener("play", () => ARCardApp.recordEvent(CARD_DATA.card_id, "click_video", src), { once: true });
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,491 @@
+{% extends "base.html" %}
+{% block title %}Card Studio &amp; Analytics — AR Business Card{% endblock %}
+
+{% block content %}
+<section class="mt-3">
+  <div class="flex-between mb-2">
+    <div>
+      <span class="pill">Card Owner Portal</span>
+      <h1 style="margin: 8px 0 4px;">Card Studio &amp; Scan Analytics</h1>
+      <p class="muted" style="margin: 0;">Register, create dynamic AR business cards, download printable marker cards, and monitor scans.</p>
+    </div>
+    <div id="user-badge" class="hidden flex gap-1" style="align-items:center;">
+      <span class="pill pill-emerald" id="user-email-pill"></span>
+      <button id="logout-btn" class="btn btn-sm">Sign Out</button>
+    </div>
+  </div>
+
+  <!-- Auth Panel -->
+  <div id="auth-panel" class="grid grid-2 mt-2">
+    <div class="panel">
+      <h2 style="margin-top:0;">Sign In</h2>
+      <form id="login-form">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" class="input" required placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" class="input" required placeholder="••••••••" />
+        </div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary">Sign In</button>
+          <button type="button" id="demo-login-btn" class="btn">Quick Demo Sign-In (AR101–AR103)</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0;">Create New Card Owner Account</h2>
+      <form id="register-form">
+        <div class="field">
+          <label for="reg-name">Full Name</label>
+          <input id="reg-name" type="text" class="input" required placeholder="Asha Verma" />
+        </div>
+        <div class="field">
+          <label for="reg-email">Email</label>
+          <input id="reg-email" type="email" class="input" required placeholder="asha@example.com" />
+        </div>
+        <div class="field">
+          <label for="reg-password">Password (min 6 chars)</label>
+          <input id="reg-password" type="password" class="input" required minlength="6" placeholder="Create password" />
+        </div>
+        <button type="submit" class="btn btn-emerald">Register &amp; Start Creating</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Authenticated Studio -->
+  <div id="studio-workspace" class="hidden">
+    <div class="grid grid-2 mt-2" style="align-items:start;">
+      <!-- Card Editor Form -->
+      <div class="panel">
+        <div class="flex-between mb-2">
+          <h2 id="editor-title" style="margin:0;">Create New AR Business Card</h2>
+          <button id="new-card-btn" type="button" class="btn btn-sm">+ Reset for New Card</button>
+        </div>
+
+        <form id="card-form">
+          <input type="hidden" id="editing-card-id" value="" />
+          <div class="grid grid-2">
+            <div class="field">
+              <label for="f-name">Full Name *</label>
+              <input id="f-name" class="input" required placeholder="Rahul Kumar" />
+            </div>
+            <div class="field">
+              <label for="f-designation">Designation</label>
+              <input id="f-designation" class="input" placeholder="Software Developer" />
+            </div>
+            <div class="field">
+              <label for="f-company">Company / Organization</label>
+              <input id="f-company" class="input" placeholder="ABC Technologies" />
+            </div>
+            <div class="field">
+              <label for="f-template">Card Theme</label>
+              <select id="f-template" class="select">
+                <option value="cyber-dark">Cyber Dark (Cyan / Violet)</option>
+                <option value="glass-emerald">Glass Emerald</option>
+                <option value="royal-gold">Royal Gold</option>
+                <option value="minimal-light">Minimal Light</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f-phone">Phone Number</label>
+              <input id="f-phone" class="input" placeholder="+91 9876543210" />
+            </div>
+            <div class="field">
+              <label for="f-email">Contact Email</label>
+              <input id="f-email" type="email" class="input" placeholder="rahul@abctech.com" />
+            </div>
+            <div class="field">
+              <label for="f-website">Website URL</label>
+              <input id="f-website" class="input" placeholder="https://example.com" />
+            </div>
+            <div class="field">
+              <label for="f-location">Location / City</label>
+              <input id="f-location" class="input" placeholder="Bengaluru, India" />
+            </div>
+            <div class="field">
+              <label for="f-linkedin">LinkedIn URL</label>
+              <input id="f-linkedin" class="input" placeholder="https://linkedin.com/in/..." />
+            </div>
+            <div class="field">
+              <label for="f-github">GitHub URL</label>
+              <input id="f-github" class="input" placeholder="https://github.com/..." />
+            </div>
+            <div class="field">
+              <label for="f-instagram">Instagram URL</label>
+              <input id="f-instagram" class="input" placeholder="https://instagram.com/..." />
+            </div>
+            <div class="field">
+              <label for="f-avatar">Profile Image URL (or upload below)</label>
+              <input id="f-avatar" class="input" placeholder="/static/uploads/..." />
+            </div>
+          </div>
+
+          <div class="grid grid-2">
+            <div class="field">
+              <label for="upload-avatar">Upload Profile Photo (PNG/JPG/WEBP)</label>
+              <input id="upload-avatar" type="file" accept="image/*" class="input" />
+            </div>
+            <div class="field">
+              <label for="upload-video">Upload Intro Video (MP4/WEBM) or Paste URL</label>
+              <input id="upload-video" type="file" accept="video/mp4,video/webm" class="input" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="f-video">Intro Video URL</label>
+            <input id="f-video" class="input" placeholder="/static/uploads/... or https://..." />
+          </div>
+
+          <div class="field">
+            <label for="f-bio">Short Bio / Tagline</label>
+            <textarea id="f-bio" class="textarea" placeholder="Tell people what you build or specialize in..."></textarea>
+          </div>
+
+          <div class="flex-between mt-2 mb-2">
+            <label style="font-weight:700; font-size:0.9rem;">Portfolio Projects</label>
+            <button type="button" id="add-portfolio-btn" class="btn btn-sm">+ Add Project</button>
+          </div>
+          <div id="portfolio-list"></div>
+
+          <div class="mt-2">
+            <button type="submit" class="btn btn-primary" id="save-card-btn">Save &amp; Generate AR Card</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- My Cards + Printable Preview + Analytics -->
+      <div class="grid" style="gap:20px;">
+        <div class="panel">
+          <div class="flex-between mb-2">
+            <h2 style="margin:0;">My Registered Cards</h2>
+            <span class="muted" style="font-size:0.85rem;">Select a card to preview or view analytics</span>
+          </div>
+          <div id="my-cards-list" class="grid" style="gap:10px;"></div>
+        </div>
+
+        <div id="card-inspector" class="panel hidden">
+          <div class="flex-between mb-2">
+            <div>
+              <span class="pill" id="insp-id"></span>
+              <h2 style="margin:6px 0 0;" id="insp-name"></h2>
+            </div>
+            <div class="flex gap-1" style="flex-wrap:wrap;">
+              <a id="insp-open-link" href="#" class="btn btn-primary btn-sm">Open 3D View</a>
+              <a id="insp-scan-link" href="#" class="btn btn-sm">Scan in AR</a>
+            </div>
+          </div>
+
+          <div class="mt-2">
+            <div class="muted" style="font-size:0.85rem; margin-bottom:8px;">Printable AR Marker + QR Business Card</div>
+            <img id="insp-printable" src="" alt="Printable AR Card" style="width:100%; border-radius:12px; border:1px solid var(--border);" />
+            <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
+              <a id="insp-download-card" href="#" class="btn btn-emerald btn-sm">Download Printable Card PNG</a>
+              <a id="insp-download-qr" href="#" target="_blank" class="btn btn-sm">Open QR Code PNG</a>
+            </div>
+          </div>
+
+          <hr style="border:none; border-top:1px solid var(--border); margin:20px 0;" />
+
+          <h3 style="margin-top:0;">Live Scan &amp; Click Analytics</h3>
+          <div class="grid grid-2 mb-2">
+            <div class="panel" style="padding:14px;">
+              <div class="muted" style="font-size:0.8rem;">Total Scans &amp; Views</div>
+              <div id="stat-scans" style="font-size:1.8rem; font-weight:800; color:var(--accent);">0</div>
+            </div>
+            <div class="panel" style="padding:14px;">
+              <div class="muted" style="font-size:0.8rem;">Interactive Button Clicks</div>
+              <div id="stat-clicks" style="font-size:1.8rem; font-weight:800; color:var(--emerald);">0</div>
+            </div>
+          </div>
+          <div id="analytics-bars"></div>
+          <div id="analytics-sources" class="mt-2 muted" style="font-size:0.85rem;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let currentUser = null;
+  let myCards = [];
+
+  function addPortfolioRow(item = {}) {
+    const list = document.getElementById("portfolio-list");
+    const row = document.createElement("div");
+    row.className = "panel mb-2";
+    row.style.padding = "12px";
+    row.innerHTML = `
+      <div class="grid grid-2">
+        <input class="input p-title" placeholder="Project Title" value="${ARCardApp.escapeHtml(item.title || "")}" />
+        <input class="input p-url" placeholder="Project URL (https://...)" value="${ARCardApp.escapeHtml(item.url || "")}" />
+      </div>
+      <div class="flex gap-1 mt-1">
+        <input class="input p-desc" placeholder="Short project description" value="${ARCardApp.escapeHtml(item.description || "")}" />
+        <button type="button" class="btn btn-danger btn-sm remove-p">Remove</button>
+      </div>
+    `;
+    row.querySelector(".remove-p").onclick = () => row.remove();
+    list.appendChild(row);
+  }
+
+  function readPortfolioRows() {
+    return Array.from(document.querySelectorAll("#portfolio-list > div")).map((row) => ({
+      title: row.querySelector(".p-title").value.trim(),
+      url: row.querySelector(".p-url").value.trim(),
+      description: row.querySelector(".p-desc").value.trim(),
+    })).filter((p) => p.title);
+  }
+
+  function resetEditor() {
+    document.getElementById("editing-card-id").value = "";
+    document.getElementById("editor-title").textContent = "Create New AR Business Card";
+    document.getElementById("save-card-btn").textContent = "Save & Generate AR Card";
+    document.getElementById("card-form").reset();
+    document.getElementById("portfolio-list").innerHTML = "";
+    addPortfolioRow();
+  }
+
+  function loadCardIntoEditor(card) {
+    document.getElementById("editing-card-id").value = card.card_id;
+    document.getElementById("editor-title").textContent = `Editing Card ${card.card_id}`;
+    document.getElementById("save-card-btn").textContent = `Update ${card.card_id}`;
+    document.getElementById("f-name").value = card.name || "";
+    document.getElementById("f-designation").value = card.designation || "";
+    document.getElementById("f-company").value = card.company || "";
+    document.getElementById("f-template").value = card.template || "cyber-dark";
+    document.getElementById("f-phone").value = card.phone || "";
+    document.getElementById("f-email").value = card.email || "";
+    document.getElementById("f-website").value = card.website || "";
+    document.getElementById("f-location").value = card.location || "";
+    document.getElementById("f-linkedin").value = card.linkedin || "";
+    document.getElementById("f-github").value = card.github || "";
+    document.getElementById("f-instagram").value = card.instagram || "";
+    document.getElementById("f-avatar").value = card.avatar_url || "";
+    document.getElementById("f-video").value = card.video_url || "";
+    document.getElementById("f-bio").value = card.bio || "";
+    document.getElementById("portfolio-list").innerHTML = "";
+    (card.portfolio && card.portfolio.length ? card.portfolio : [{}]).forEach(addPortfolioRow);
+  }
+
+  async function inspectCard(card) {
+    const panel = document.getElementById("card-inspector");
+    panel.classList.remove("hidden");
+    const id = card.card_id;
+    document.getElementById("insp-id").textContent = id;
+    document.getElementById("insp-name").textContent = card.name;
+    document.getElementById("insp-open-link").href = `/card/${encodeURIComponent(id)}`;
+    document.getElementById("insp-scan-link").href = `/scanner?card=${encodeURIComponent(id)}`;
+    document.getElementById("insp-printable").src = `/api/cards/${encodeURIComponent(id)}/printable.png?t=${Date.now()}`;
+    document.getElementById("insp-download-card").href = `/api/cards/${encodeURIComponent(id)}/printable.png?download=1`;
+    document.getElementById("insp-download-qr").href = `/api/cards/${encodeURIComponent(id)}/qr.png`;
+
+    try {
+      const stats = await ARCardApp.api(`/api/cards/${encodeURIComponent(id)}/analytics`);
+      document.getElementById("stat-scans").textContent = stats.total_scans;
+      document.getElementById("stat-clicks").textContent = stats.total_clicks;
+
+      const entries = Object.entries(stats.by_event || {});
+      const maxVal = Math.max(1, ...entries.map(([, v]) => v));
+      document.getElementById("analytics-bars").innerHTML = entries.length
+        ? entries.map(([ev, cnt]) => `
+            <div class="bar-row">
+              <span>${ARCardApp.escapeHtml(ev.replace("click_", ""))}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.round((cnt / maxVal) * 100)}%"></div></div>
+              <strong style="text-align:right;">${cnt}</strong>
+            </div>
+          `).join("")
+        : '<div class="muted">No events recorded yet. Scan or open this card to generate live analytics!</div>';
+
+      const sources = Object.entries(stats.by_source || {}).map(([s, c]) => `${s}: ${c}`).join(" • ");
+      document.getElementById("analytics-sources").textContent = sources ? `Traffic sources: ${sources}` : "";
+    } catch (err) {
+      ARCardApp.toast(err.message, true);
+    }
+  }
+
+  async function refreshMyCards(selectId = null) {
+    const { cards } = await ARCardApp.api("/api/cards?mine=1");
+    myCards = cards;
+    const list = document.getElementById("my-cards-list");
+    if (!cards.length) {
+      list.innerHTML = '<div class="muted">No cards yet. Fill the form on the left to generate your first AR Business Card!</div>';
+      document.getElementById("card-inspector").classList.add("hidden");
+      return;
+    }
+    list.innerHTML = cards.map((c) => `
+      <div class="panel flex-between" style="padding:14px;">
+        <div>
+          <span class="pill">${ARCardApp.escapeHtml(c.card_id)}</span>
+          <strong style="margin-left:8px;">${ARCardApp.escapeHtml(c.name)}</strong>
+          <div class="muted" style="font-size:0.82rem; margin-top:4px;">${ARCardApp.escapeHtml(c.designation)} ${c.company ? "@ " + ARCardApp.escapeHtml(c.company) : ""}</div>
+        </div>
+        <div class="flex gap-1">
+          <button type="button" class="btn btn-sm btn-view" data-id="${ARCardApp.escapeHtml(c.card_id)}">Inspect</button>
+          <button type="button" class="btn btn-sm btn-edit" data-id="${ARCardApp.escapeHtml(c.card_id)}">Edit</button>
+          <button type="button" class="btn btn-danger btn-sm btn-del" data-id="${ARCardApp.escapeHtml(c.card_id)}">Delete</button>
+        </div>
+      </div>
+    `).join("");
+
+    list.querySelectorAll(".btn-view").forEach((btn) => {
+      btn.onclick = () => inspectCard(myCards.find((x) => x.card_id === btn.dataset.id));
+    });
+    list.querySelectorAll(".btn-edit").forEach((btn) => {
+      btn.onclick = () => {
+        const card = myCards.find((x) => x.card_id === btn.dataset.id);
+        loadCardIntoEditor(card);
+        inspectCard(card);
+      };
+    });
+    list.querySelectorAll(".btn-del").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm(`Delete card ${btn.dataset.id}?`)) return;
+        await ARCardApp.api(`/api/cards/${encodeURIComponent(btn.dataset.id)}`, { method: "DELETE" });
+        ARCardApp.toast(`Deleted ${btn.dataset.id}`);
+        refreshMyCards();
+      };
+    });
+
+    const target = cards.find((x) => x.card_id === selectId) || cards[0];
+    if (target) inspectCard(target);
+  }
+
+  async function syncAuthState() {
+    const { user } = await ARCardApp.api("/api/auth/me");
+    currentUser = user;
+    const authPanel = document.getElementById("auth-panel");
+    const workspace = document.getElementById("studio-workspace");
+    const badge = document.getElementById("user-badge");
+
+    if (user) {
+      authPanel.classList.add("hidden");
+      workspace.classList.remove("hidden");
+      badge.classList.remove("hidden");
+      document.getElementById("user-email-pill").textContent = `${user.name} (${user.email})`;
+      await refreshMyCards();
+    } else {
+      authPanel.classList.remove("hidden");
+      workspace.classList.add("hidden");
+      badge.classList.add("hidden");
+    }
+  }
+
+  async function uploadMedia(fileInput, targetUrlInput) {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+      const res = await ARCardApp.api("/api/upload", { method: "POST", body: fd });
+      targetUrlInput.value = res.url;
+      ARCardApp.toast("Media uploaded!");
+    } catch (err) {
+      ARCardApp.toast(err.message, true);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    resetEditor();
+    await syncAuthState();
+
+    document.getElementById("add-portfolio-btn").onclick = () => addPortfolioRow();
+    document.getElementById("new-card-btn").onclick = resetEditor;
+
+    document.getElementById("upload-avatar").onchange = (e) =>
+      uploadMedia(e.target, document.getElementById("f-avatar"));
+    document.getElementById("upload-video").onchange = (e) =>
+      uploadMedia(e.target, document.getElementById("f-video"));
+
+    document.getElementById("login-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await ARCardApp.api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: document.getElementById("login-email").value,
+            password: document.getElementById("login-password").value,
+          }),
+        });
+        ARCardApp.toast("Signed in successfully");
+        await syncAuthState();
+      } catch (err) {
+        ARCardApp.toast(err.message, true);
+      }
+    };
+
+    document.getElementById("demo-login-btn").onclick = async () => {
+      document.getElementById("login-email").value = "demo@arcard.local";
+      document.getElementById("login-password").value = "demo1234";
+      document.getElementById("login-form").requestSubmit();
+    };
+
+    document.getElementById("register-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await ARCardApp.api("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("reg-name").value,
+            email: document.getElementById("reg-email").value,
+            password: document.getElementById("reg-password").value,
+          }),
+        });
+        ARCardApp.toast("Account created!");
+        await syncAuthState();
+      } catch (err) {
+        ARCardApp.toast(err.message, true);
+      }
+    };
+
+    document.getElementById("logout-btn").onclick = async () => {
+      await ARCardApp.api("/api/auth/logout", { method: "POST" });
+      ARCardApp.toast("Signed out");
+      await syncAuthState();
+    };
+
+    document.getElementById("card-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const editingId = document.getElementById("editing-card-id").value;
+      const payload = {
+        name: document.getElementById("f-name").value,
+        designation: document.getElementById("f-designation").value,
+        company: document.getElementById("f-company").value,
+        template: document.getElementById("f-template").value,
+        phone: document.getElementById("f-phone").value,
+        email: document.getElementById("f-email").value,
+        website: document.getElementById("f-website").value,
+        location: document.getElementById("f-location").value,
+        linkedin: document.getElementById("f-linkedin").value,
+        github: document.getElementById("f-github").value,
+        instagram: document.getElementById("f-instagram").value,
+        avatar_url: document.getElementById("f-avatar").value,
+        video_url: document.getElementById("f-video").value,
+        bio: document.getElementById("f-bio").value,
+        portfolio: readPortfolioRows(),
+      };
+
+      try {
+        const res = editingId
+          ? await ARCardApp.api(`/api/cards/${encodeURIComponent(editingId)}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : await ARCardApp.api("/api/cards", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            });
+        ARCardApp.toast(editingId ? `Updated ${res.card.card_id}!` : `Created Card ${res.card.card_id}!`);
+        loadCardIntoEditor(res.card);
+        await refreshMyCards(res.card.card_id);
+      } catch (err) {
+        ARCardApp.toast(err.message, true);
+      }
+    };
+  });
+</script>
+{% endblock %}

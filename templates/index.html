@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}AR Business Card — Interactive WebAR Networking{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div>
+    <span class="pill">Dynamic WebAR + QR + Flask Backend</span>
+    <h1>Turn Printed Visiting Cards into <span class="gradient-text">Interactive 3D AR Experiences</span></h1>
+    <p>
+      Create your own dynamic digital business card with a unique Card ID and printable AR/QR card.
+      Anyone can scan it via the live WebAR camera scanner—or open the QR link—to interact with 3D contact
+      buttons, portfolios, intro videos, and one-tap vCard contact saving.
+    </p>
+    <div class="hero-actions">
+      <a href="/scanner" class="btn btn-primary">Launch WebAR Scanner</a>
+      <a href="/studio" class="btn btn-emerald">Create / Manage My Card</a>
+      <a href="/card/AR101" class="btn">Preview Card AR101</a>
+    </div>
+  </div>
+
+  <div class="ar-stage">
+    <div id="hero-card" class="spatial-card theme-cyber-dark">
+      <span class="fiducial fid-tl"></span>
+      <span class="fiducial fid-tr"></span>
+      <span class="fiducial fid-bl"></span>
+      <span class="fiducial fid-br"></span>
+      <div class="flex-between">
+        <span class="pill">ID: AR101</span>
+        <span class="pill pill-emerald">LIVE DYNAMIC AR</span>
+      </div>
+      <div class="flex gap-2 mt-2" style="align-items: center;">
+        <div class="avatar-circle">RK</div>
+        <div>
+          <h3 style="margin: 0; font-size: 1.35rem;">Rahul Kumar</h3>
+          <div style="color: var(--accent); font-weight: 600;">Senior Software Developer</div>
+          <div class="muted" style="font-size: 0.9rem;">ABC Technologies &bull; Bengaluru</div>
+        </div>
+      </div>
+      <div class="action-grid">
+        <a href="/card/AR101" class="action-node"><span class="action-icon">&#128222;</span>Call</a>
+        <a href="/card/AR101" class="action-node"><span class="action-icon">&#9993;</span>Email</a>
+        <a href="/card/AR101" class="action-node"><span class="action-icon">&#128188;</span>Portfolio</a>
+        <a href="/api/cards/AR101/vcard" class="action-node"><span class="action-icon">&#128190;</span>Save vCard</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="mt-3">
+  <div class="flex-between mb-2">
+    <div>
+      <h2 style="margin: 0;">Deployed Architecture Flow</h2>
+      <p class="muted" style="margin: 4px 0 0;">End-to-end dynamic pipeline without rebuilding apps for new users</p>
+    </div>
+  </div>
+  <div class="grid grid-4">
+    <div class="panel">
+      <span class="pill">1. Register</span>
+      <h3 class="mt-1">Card Owner Studio</h3>
+      <p class="muted">Users register, enter contact &amp; portfolio details, and pick a visual card theme.</p>
+    </div>
+    <div class="panel">
+      <span class="pill">2. Generate</span>
+      <h3 class="mt-1">Flask + QR + DB</h3>
+      <p class="muted">Backend stores profiles in SQLite, assigns a unique ID (<code>AR104</code>...), and renders printable QR cards.</p>
+    </div>
+    <div class="panel">
+      <span class="pill">3. Scan</span>
+      <h3 class="mt-1">WebAR + Fallbacks</h3>
+      <p class="muted">Live camera scanner detects QR/card IDs, with image upload, manual lookup, and offline cache fallbacks.</p>
+    </div>
+    <div class="panel">
+      <span class="pill">4. Track</span>
+      <h3 class="mt-1">Scan Analytics</h3>
+      <p class="muted">Real-time view counts, scan sources, and button click metrics on the owner dashboard.</p>
+    </div>
+  </div>
+</section>
+
+<section class="mt-3">
+  <div class="flex-between mb-2">
+    <div>
+      <h2 style="margin: 0;">Live Registered Business Cards</h2>
+      <p class="muted" style="margin: 4px 0 0;">Scan any card's QR code with your phone or open its 3D AR card directly</p>
+    </div>
+    <a href="/studio" class="btn btn-sm">+ Register New Card</a>
+  </div>
+  <div id="showcase-grid" class="grid grid-3">
+    <div class="panel muted">Loading registered cards...</div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    ARCardApp.attachTilt(document.getElementById("hero-card"));
+    const grid = document.getElementById("showcase-grid");
+    try {
+      const { cards } = await ARCardApp.api("/api/cards");
+      if (!cards.length) {
+        grid.innerHTML = '<div class="panel muted">No public cards yet. Create one in Card Studio!</div>';
+        return;
+      }
+      grid.innerHTML = cards.map((c) => `
+        <div class="panel flex" style="flex-direction:column; justify-content:space-between; gap:14px;">
+          <div>
+            <div class="flex-between">
+              <span class="pill">${ARCardApp.escapeHtml(c.card_id)}</span>
+              <span class="muted" style="font-size:0.8rem;">${ARCardApp.escapeHtml(c.template)}</span>
+            </div>
+            <div class="flex gap-2 mt-2" style="align-items:center;">
+              ${c.avatar_url
+                ? `<img src="${ARCardApp.escapeHtml(c.avatar_url)}" class="avatar-circle" alt="${ARCardApp.escapeHtml(c.name)}">`
+                : `<div class="avatar-circle">${ARCardApp.initials(c.name)}</div>`}
+              <div>
+                <h3 style="margin:0;">${ARCardApp.escapeHtml(c.name)}</h3>
+                <div style="color:var(--accent); font-size:0.9rem; font-weight:600;">${ARCardApp.escapeHtml(c.designation)}</div>
+                <div class="muted" style="font-size:0.85rem;">${ARCardApp.escapeHtml(c.company)}</div>
+              </div>
+            </div>
+            <p class="muted mt-2" style="font-size:0.88rem; margin-bottom:0;">${ARCardApp.escapeHtml(c.bio)}</p>
+          </div>
+          <div class="flex gap-1" style="flex-wrap:wrap;">
+            <a href="/card/${encodeURIComponent(c.card_id)}" class="btn btn-primary btn-sm">Open 3D AR Card</a>
+            <a href="/scanner?card=${encodeURIComponent(c.card_id)}" class="btn btn-sm">Test in Scanner</a>
+            <a href="/api/cards/${encodeURIComponent(c.card_id)}/printable.png" target="_blank" class="btn btn-sm">Printable PNG</a>
+          </div>
+        </div>
+      `).join("");
+    } catch (err) {
+      grid.innerHTML = `<div class="panel" style="color:var(--danger);">${ARCardApp.escapeHtml(err.message)}</div>`;
+    }
+  });
+</script>
+{% endblock %}

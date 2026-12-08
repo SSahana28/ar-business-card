@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}AR Business Card System{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/" class="brand">
+        <span class="brand-badge">AR</span>
+        <span>AR Business Card</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">Hub & Demo</a>
+        <a href="/scanner" class="nav-link {% if request.path == '/scanner' %}active{% endif %}">WebAR Scanner</a>
+        <a href="/studio" class="nav-link {% if request.path == '/studio' %}active{% endif %}">Card Studio & Analytics</a>
+        <a href="/card/AR101" class="nav-link {% if request.path.startswith('/card/') %}active{% endif %}">Sample 3D Card</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>
+    <div class="container flex-between">
+      <span>Dynamic AR &amp; WebAR Interactive Business Card System &bull; Flask + SQLite + WebAR</span>
+      <span>Reference: IARJSET May 2025 (DOI: 10.17148/IARJSET.2025.125319)</span>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="{{ url_for('static', filename='js/common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

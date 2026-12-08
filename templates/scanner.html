@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}WebAR Scanner — AR Business Card{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<section class="mt-3">
+  <div class="flex-between mb-2">
+    <div>
+      <span class="pill">Live WebAR + Fallback Engine</span>
+      <h1 style="margin: 8px 0 4px;">AR Business Card Scanner</h1>
+      <p class="muted" style="margin: 0;">Point your camera at a printed AR Business Card QR/marker, upload a card image, or enter a Card ID.</p>
+    </div>
+    <div class="flex gap-1" style="flex-wrap:wrap;">
+      <button id="start-cam-btn" class="btn btn-primary">Start AR Camera</button>
+      <button id="stop-cam-btn" class="btn hidden">Stop Camera</button>
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="grid-template-columns: 1.4fr 0.85fr; align-items: start;">
+    <!-- Camera + AR HUD Viewport -->
+    <div class="scanner-frame" id="scanner-viewport">
+      <video id="cam-video" class="scanner-video hidden" playsinline autoplay muted></video>
+      <canvas id="scan-canvas" class="hidden"></canvas>
+
+      <div id="idle-placeholder" style="padding: 36px; text-align:center; max-width:440px;">
+        <div class="pill mb-2">WebAR Spatial Viewport</div>
+        <h2 style="margin: 8px 0;">Camera Standby</h2>
+        <p class="muted">
+          Click <strong>Start AR Camera</strong> to scan any printed AR Business Card in real time,
+          or simulate an AR projection using the lookup/demo controls on the right.
+        </p>
+      </div>
+
+      <div id="reticle-layer" class="scanner-reticle hidden">
+        <div class="reticle-box">
+          <div class="reticle-scanline"></div>
+        </div>
+      </div>
+
+      <!-- Projected AR HUD Overlay -->
+      <div id="ar-hud" class="ar-hud-overlay hidden">
+        <div class="ar-hud-card ar-stage">
+          <div id="hud-spatial-card" class="spatial-card theme-cyber-dark">
+            <span class="fiducial fid-tl"></span>
+            <span class="fiducial fid-tr"></span>
+            <span class="fiducial fid-bl"></span>
+            <span class="fiducial fid-br"></span>
+
+            <div class="flex-between">
+              <span class="pill" id="hud-card-id">AR101</span>
+              <div class="flex gap-1" style="align-items:center;">
+                <span class="pill pill-emerald" id="hud-source-badge">AR LOCKED</span>
+                <button id="close-hud-btn" class="btn btn-sm" style="padding:4px 9px;">&times;</button>
+              </div>
+            </div>
+
+            <div class="flex gap-2 mt-2" style="align-items:center;">
+              <div id="hud-avatar" class="avatar-circle">AR</div>
+              <div>
+                <h3 id="hud-name" style="margin:0; font-size:1.3rem;"></h3>
+                <div id="hud-role" style="color:var(--card-accent, var(--accent)); font-weight:600; font-size:0.95rem;"></div>
+                <div id="hud-company" class="muted" style="font-size:0.85rem;"></div>
+              </div>
+            </div>
+
+            <div id="hud-actions" class="action-grid"></div>
+
+            <div class="flex-between mt-2">
+              <a id="hud-full-link" href="#" class="btn btn-primary btn-sm">Open Full 3D Card &amp; Portfolio</a>
+              <a id="hud-vcard-link" href="#" class="btn btn-emerald btn-sm">Save Contact (.vcf)</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fallback & Testing Controls -->
+    <div class="grid" style="gap:16px;">
+      <div class="panel">
+        <h3 style="margin-top:0;">Manual Card ID Lookup</h3>
+        <p class="muted" style="font-size:0.86rem;">Worst-case fallback for poor lighting, damaged cards, or devices without a camera.</p>
+        <form id="manual-lookup-form" class="flex gap-1">
+          <input id="manual-id-input" class="input" placeholder="Enter ID e.g. AR101" />
+          <button type="submit" class="btn btn-primary">Load AR</button>
+        </form>
+        <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm quick-demo" data-id="AR101">AR101 (Rahul)</button>
+          <button type="button" class="btn btn-sm quick-demo" data-id="AR102">AR102 (Priya)</button>
+          <button type="button" class="btn btn-sm quick-demo" data-id="AR103">AR103 (Kiran)</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-top:0;">Scan Uploaded Card / QR Image</h3>
+        <p class="muted" style="font-size:0.86rem;">Upload a downloaded Printable Card PNG or photo of a business card QR code.</p>
+        <input id="upload-qr-img" type="file" accept="image/*" class="input" />
+        <div id="scan-status" class="muted mt-2" style="font-size:0.85rem;">Status: Ready</div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let videoStream = null;
+  let scanLoopId = null;
+  let lastDetectedKey = "";
+  let lastDetectedAt = 0;
+
+  function setStatus(msg) {
+    document.getElementById("scan-status").textContent = `Status: ${msg}`;
+  }
+
+  function renderHud(card, sourceLabel, sourceCode) {
+    ARCardApp.cacheCard(card);
+    ARCardApp.recordEvent(card.card_id, "scan", sourceCode);
+
+    const spatial = document.getElementById("hud-spatial-card");
+    spatial.className = `spatial-card theme-${card.template || "cyber-dark"}`;
+    ARCardApp.attachTilt(spatial);
+
+    document.getElementById("hud-card-id").textContent = card.card_id;
+    document.getElementById("hud-source-badge").textContent = sourceLabel;
+    document.getElementById("hud-name").textContent = card.name;
+    document.getElementById("hud-role").textContent = card.designation || "";
+    document.getElementById("hud-company").textContent = [card.company, card.location].filter(Boolean).join(" • ");
+
+    const avatarEl = document.getElementById("hud-avatar");
+    if (card.avatar_url) {
+      avatarEl.outerHTML = `<img id="hud-avatar" src="${ARCardApp.escapeHtml(card.avatar_url)}" class="avatar-circle" alt="Avatar" />`;
+    } else {
+      avatarEl.outerHTML = `<div id="hud-avatar" class="avatar-circle">${ARCardApp.initials(card.name)}</div>`;
+    }
+
+    const actions = [];
+    if (card.phone) {
+      actions.push({ label: "Call", icon: "&#128222;", href: `tel:${card.phone}`, ev: "click_phone" });
+    }
+    if (card.email) {
+      actions.push({ label: "Email", icon: "&#9993;", href: `mailto:${card.email}`, ev: "click_email" });
+    }
+    if (card.location) {
+      actions.push({
+        label: "Maps",
+        icon: "&#128205;",
+        href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(card.location)}`,
+        ev: "click_location",
+        blank: true,
+      });
+    }
+    if (card.linkedin) {
+      actions.push({ label: "LinkedIn", icon: "&#128101;", href: card.linkedin, ev: "click_linkedin", blank: true });
+    }
+    if (card.github) {
+      actions.push({ label: "GitHub", icon: "&#128187;", href: card.github, ev: "click_github", blank: true });
+    }
+    if (card.website) {
+      actions.push({ label: "Website", icon: "&#127760;", href: card.website, ev: "click_website", blank: true });
+    }
+
+    const actionsEl = document.getElementById("hud-actions");
+    actionsEl.innerHTML = actions.map((a) => `
+      <a class="action-node" href="${ARCardApp.escapeHtml(a.href)}" ${a.blank ? 'target="_blank" rel="noopener"' : ""} data-ev="${a.ev}">
+        <span class="action-icon">${a.icon}</span>
+        <span>${a.label}</span>
+      </a>
+    `).join("");
+
+    actionsEl.querySelectorAll("a[data-ev]").forEach((link) => {
+      link.onclick = () => ARCardApp.recordEvent(card.card_id, link.dataset.ev, sourceCode);
+    });
+
+    document.getElementById("hud-full-link").href = `/card/${encodeURIComponent(card.card_id)}?src=${encodeURIComponent(sourceCode)}`;
+    document.getElementById("hud-vcard-link").href = `/api/cards/${encodeURIComponent(card.card_id)}/vcard?src=${encodeURIComponent(sourceCode)}`;
+    document.getElementById("ar-hud").classList.remove("hidden");
+  }
+
+  async function resolveAndDisplay(query, sourceLabel = "QR RECOGNIZED", sourceCode = "ar_camera") {
+    const clean = String(query || "").trim();
+    if (!clean) return;
+    setStatus(`Resolving "${clean}"...`);
+    try {
+      const { card } = await ARCardApp.api(`/api/cards/lookup?q=${encodeURIComponent(clean)}`);
+      renderHud(card, sourceLabel, sourceCode);
+      setStatus(`Locked onto ${card.card_id} (${card.name})`);
+      ARCardApp.toast(`AR Card Loaded: ${card.name}`);
+    } catch (err) {
+      const cached = ARCardApp.getCachedCard(clean);
+      if (cached) {
+        renderHud(cached, "OFFLINE CACHE", "offline_cache");
+        setStatus(`Loaded ${cached.card_id} from offline cache`);
+        ARCardApp.toast("Loaded from offline cache");
+        return;
+      }
+      setStatus(err.message);
+      ARCardApp.toast(err.message, true);
+    }
+  }
+
+  async function decodeImageElement(imgOrVideo, width, height) {
+    // 1. Prefer Chromium native BarcodeDetector when available
+    if ("BarcodeDetector" in window) {
+      try {
+        const detector = new BarcodeDetector({ formats: ["qr_code"] });
+        const codes = await detector.detect(imgOrVideo);
+        if (codes && codes.length && codes[0].rawValue) {
+          return codes[0].rawValue;
+        }
+      } catch {
+        // Fall through to jsQR
+      }
+    }
+    // 2. Fallback to jsQR
+    if (typeof window.jsQR === "function" && width > 0 && height > 0) {
+      const canvas = document.getElementById("scan-canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(imgOrVideo, 0, 0, width, height);
+      const imageData = ctx.getImageData(0, 0, width, height);
+      const code = window.jsQR(imageData.data, width, height);
+      if (code && code.data) return code.data;
+    }
+    return null;
+  }
+
+  async function scanVideoFrame() {
+    const video = document.getElementById("cam-video");
+    if (!videoStream || video.paused || video.ended) return;
+
+    if (video.readyState >= 2) {
+      const detected = await decodeImageElement(video, video.videoWidth, video.videoHeight);
+      const now = Date.now();
+      if (detected && (detected !== lastDetectedKey || now - lastDetectedAt > 4000)) {
+        lastDetectedKey = detected;
+        lastDetectedAt = now;
+        await resolveAndDisplay(detected, "AR CAMERA LOCK", "ar_camera");
+      }
+    }
+    scanLoopId = requestAnimationFrame(() => setTimeout(scanVideoFrame, 180));
+  }
+
+  async function startCamera() {
+    try {
+      videoStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      const video = document.getElementById("cam-video");
+      video.srcObject = videoStream;
+      await video.play();
+      video.classList.remove("hidden");
+      document.getElementById("idle-placeholder").classList.add("hidden");
+      document.getElementById("reticle-layer").classList.remove("hidden");
+      document.getElementById("start-cam-btn").classList.add("hidden");
+      document.getElementById("stop-cam-btn").classList.remove("hidden");
+      setStatus("Camera active — scanning for AR Business Card QR...");
+      scanVideoFrame();
+    } catch (err) {
+      setStatus(`Camera unavailable (${err.message}). Use Manual Lookup or Upload Image.`);
+      ARCardApp.toast("Camera unavailable — try Manual ID or Upload Image", true);
+    }
+  }
+
+  function stopCamera() {
+    if (scanLoopId) cancelAnimationFrame(scanLoopId);
+    if (videoStream) {
+      videoStream.getTracks().forEach((t) => t.stop());
+      videoStream = null;
+    }
+    document.getElementById("cam-video").classList.add("hidden");
+    document.getElementById("reticle-layer").classList.add("hidden");
+    document.getElementById("idle-placeholder").classList.remove("hidden");
+    document.getElementById("start-cam-btn").classList.remove("hidden");
+    document.getElementById("stop-cam-btn").classList.add("hidden");
+    setStatus("Camera stopped");
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("start-cam-btn").onclick = startCamera;
+    document.getElementById("stop-cam-btn").onclick = stopCamera;
+    document.getElementById("close-hud-btn").onclick = () =>
+      document.getElementById("ar-hud").classList.add("hidden");
+
+    document.getElementById("manual-lookup-form").onsubmit = (e) => {
+      e.preventDefault();
+      resolveAndDisplay(document.getElementById("manual-id-input").value, "MANUAL AR MODE", "manual_id");
+    };
+
+    document.querySelectorAll(".quick-demo").forEach((btn) => {
+      btn.onclick = () => {
+        document.getElementById("manual-id-input").value = btn.dataset.id;
+        resolveAndDisplay(btn.dataset.id, "AR DEMO LOCK", "manual_id");
+      };
+    });
+
+    document.getElementById("upload-qr-img").onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = async () => {
+        const result = await decodeImageElement(img, img.naturalWidth, img.naturalHeight);
+        URL.revokeObjectURL(img.src);
+        if (result) {
+          await resolveAndDisplay(result, "IMAGE QR LOCK", "qr");
+        } else {
+          setStatus("Could not detect a QR code in that image. Try Manual ID lookup.");
+          ARCardApp.toast("No QR code detected in image", true);
+        }
+      };
+      img.src = URL.createObjectURL(file);
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("card")) {
+      resolveAndDisplay(params.get("card"), "AR PREVIEW LOCK", "manual_id");
+    }
+  });
+</script>
+{% endblock %}
