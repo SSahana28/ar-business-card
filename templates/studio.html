@@ -144,6 +144,22 @@
             <textarea id="f-bio" class="textarea" placeholder="Tell people what you build or specialize in..."></textarea>
           </div>
 
+          <div class="panel mb-2" style="padding:14px; background:rgba(2,6,23,0.45);">
+            <div style="font-weight:700; font-size:0.92rem; margin-bottom:10px;">&#128274; Privacy &amp; Security Pass</div>
+            <label class="flex gap-1" style="align-items:center; font-size:0.88rem; cursor:pointer; margin-bottom:10px;">
+              <input id="f-require-passcode" type="checkbox" checked />
+              <span>Require a Security Passcode before anyone can scan/view my contact details</span>
+            </label>
+            <div class="field" id="passcode-field-wrap" style="margin-bottom:10px;">
+              <label for="f-passcode">Security Passcode / PIN (min 4 characters)</label>
+              <input id="f-passcode" type="password" class="input" placeholder="e.g. 2026 (leave blank when editing to keep existing)" autocomplete="new-password" />
+            </div>
+            <label class="flex gap-1" style="align-items:center; font-size:0.86rem; cursor:pointer;">
+              <input id="f-is-public" type="checkbox" />
+              <span>Show card in public Hub &amp; Demo directory (details still stay locked if passcode is on)</span>
+            </label>
+          </div>
+
           <div class="flex-between mt-2 mb-2">
             <label style="font-weight:700; font-size:0.9rem;">Portfolio Projects</label>
             <button type="button" id="add-portfolio-btn" class="btn btn-sm">+ Add Project</button>
@@ -246,6 +262,9 @@
     document.getElementById("editor-title").textContent = "Create New AR Business Card";
     document.getElementById("save-card-btn").textContent = "Save & Generate AR Card";
     document.getElementById("card-form").reset();
+    document.getElementById("f-require-passcode").checked = true;
+    document.getElementById("f-is-public").checked = false;
+    document.getElementById("passcode-field-wrap").classList.remove("hidden");
     document.getElementById("portfolio-list").innerHTML = "";
     addPortfolioRow();
   }
@@ -268,6 +287,10 @@
     document.getElementById("f-avatar").value = card.avatar_url || "";
     document.getElementById("f-video").value = card.video_url || "";
     document.getElementById("f-bio").value = card.bio || "";
+    document.getElementById("f-require-passcode").checked = Boolean(card.is_protected);
+    document.getElementById("f-passcode").value = "";
+    document.getElementById("f-is-public").checked = Boolean(card.is_public);
+    document.getElementById("passcode-field-wrap").classList.toggle("hidden", !card.is_protected);
     document.getElementById("portfolio-list").innerHTML = "";
     (card.portfolio && card.portfolio.length ? card.portfolio : [{}]).forEach(addPortfolioRow);
   }
@@ -321,6 +344,9 @@
       <div class="panel flex-between" style="padding:14px;">
         <div>
           <span class="pill">${ARCardApp.escapeHtml(c.card_id)}</span>
+          <span class="pill ${c.is_protected ? "pill-amber" : "pill-emerald"}" style="margin-left:4px; font-size:0.72rem;">
+            ${c.is_protected ? "&#128274; Protected" : "Open"}
+          </span>
           <strong style="margin-left:8px;">${ARCardApp.escapeHtml(c.name)}</strong>
           <div class="muted" style="font-size:0.82rem; margin-top:4px;">${ARCardApp.escapeHtml(c.designation)} ${c.company ? "@ " + ARCardApp.escapeHtml(c.company) : ""}</div>
         </div>
@@ -395,6 +421,9 @@
 
     document.getElementById("add-portfolio-btn").onclick = () => addPortfolioRow();
     document.getElementById("new-card-btn").onclick = resetEditor;
+    document.getElementById("f-require-passcode").onchange = (e) => {
+      document.getElementById("passcode-field-wrap").classList.toggle("hidden", !e.target.checked);
+    };
 
     document.getElementById("upload-avatar").onchange = (e) =>
       uploadMedia(e.target, document.getElementById("f-avatar"));
@@ -466,6 +495,9 @@
         avatar_url: document.getElementById("f-avatar").value,
         video_url: document.getElementById("f-video").value,
         bio: document.getElementById("f-bio").value,
+        require_passcode: document.getElementById("f-require-passcode").checked,
+        passcode: document.getElementById("f-passcode").value,
+        is_public: document.getElementById("f-is-public").checked,
         portfolio: readPortfolioRows(),
       };
 

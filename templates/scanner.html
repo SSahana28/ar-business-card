@@ -66,11 +66,25 @@
               </div>
             </div>
 
-            <div id="hud-actions" class="action-grid"></div>
+            <div id="hud-lock-box" class="panel mt-2 hidden" style="background:rgba(2,6,23,0.65); padding:14px;">
+              <div style="font-weight:700; margin-bottom:4px;">&#128274; Security Pass Required</div>
+              <p class="muted" style="font-size:0.84rem; margin:0 0 10px;">
+                Enter the owner's security passcode to reveal contact details and AR buttons.
+              </p>
+              <form id="hud-unlock-form" class="flex gap-1">
+                <input id="hud-passcode" type="password" class="input" placeholder="Passcode" required autocomplete="off" />
+                <button type="submit" class="btn btn-primary btn-sm">Unlock</button>
+              </form>
+              <div id="hud-unlock-err" class="mt-1 hidden" style="color:var(--danger); font-size:0.82rem;"></div>
+            </div>
 
-            <div class="flex-between mt-2">
-              <a id="hud-full-link" href="#" class="btn btn-primary btn-sm">Open Full 3D Card &amp; Portfolio</a>
-              <button type="button" id="hud-vcard-btn" class="btn btn-emerald btn-sm">Save Contact (.vcf)</button>
+            <div id="hud-unlocked-body">
+              <div id="hud-actions" class="action-grid"></div>
+
+              <div class="flex-between mt-2">
+                <a id="hud-full-link" href="#" class="btn btn-primary btn-sm">Open Full 3D Card &amp; Portfolio</a>
+                <button type="button" id="hud-vcard-btn" class="btn btn-emerald btn-sm">Save Contact (.vcf)</button>
+              </div>
             </div>
           </div>
         </div>
@@ -116,7 +130,9 @@
   }
 
   function renderHud(card, sourceLabel, sourceCode) {
-    ARCardApp.cacheCard(card);
+    if (!card.locked) {
+      ARCardApp.cacheCard(card);
+    }
     ARCardApp.recordEvent(card.card_id, "scan", sourceCode);
 
     const spatial = document.getElementById("hud-spatial-card");
@@ -124,17 +140,50 @@
     ARCardApp.attachTilt(spatial);
 
     document.getElementById("hud-card-id").textContent = card.card_id;
-    document.getElementById("hud-source-badge").textContent = sourceLabel;
+    document.getElementById("hud-source-badge").textContent = card.locked ? "PASSCODE REQUIRED" : sourceLabel;
     document.getElementById("hud-name").textContent = card.name;
     document.getElementById("hud-role").textContent = card.designation || "";
     document.getElementById("hud-company").textContent = [card.company, card.location].filter(Boolean).join(" • ");
 
     const avatarEl = document.getElementById("hud-avatar");
-    if (card.avatar_url) {
+    if (card.avatar_url && !card.locked) {
       avatarEl.outerHTML = `<img id="hud-avatar" src="${ARCardApp.escapeHtml(card.avatar_url)}" class="avatar-circle" alt="Avatar" />`;
     } else {
       avatarEl.outerHTML = `<div id="hud-avatar" class="avatar-circle">${ARCardApp.initials(card.name)}</div>`;
     }
+
+    const lockBox = document.getElementById("hud-lock-box");
+    const unlockedBody = document.getElementById("hud-unlocked-body");
+    if (card.locked) {
+      lockBox.classList.remove("hidden");
+      unlockedBody.classList.add("hidden");
+      const errEl = document.getElementById("hud-unlock-err");
+      errEl.classList.add("hidden");
+      document.getElementById("hud-passcode").value = "";
+      document.getElementById("hud-unlock-form").onsubmit = async (e) => {
+        e.preventDefault();
+        errEl.classList.add("hidden");
+        try {
+          const res = await ARCardApp.api(`/api/cards/${encodeURIComponent(card.card_id)}/unlock`, {
+            method: "POST",
+            body: JSON.stringify({
+              passcode: document.getElementById("hud-passcode").value,
+              source: sourceCode,
+            }),
+          });
+          ARCardApp.toast("Card unlocked!");
+          renderHud(res.card, "AR UNLOCKED", sourceCode);
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove("hidden");
+        }
+      };
+      document.getElementById("ar-hud").classList.remove("hidden");
+      return;
+    }
+
+    lockBox.classList.add("hidden");
+    unlockedBody.classList.remove("hidden");
 
     const actions = [];
     if (card.phone) {

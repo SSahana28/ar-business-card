@@ -107,10 +107,12 @@
           <div>
             <div class="flex-between">
               <span class="pill">${ARCardApp.escapeHtml(c.card_id)}</span>
-              <span class="muted" style="font-size:0.8rem;">${ARCardApp.escapeHtml(c.template)}</span>
+              <span class="pill ${c.locked ? "pill-amber" : "pill-emerald"}" style="font-size:0.74rem;">
+                ${c.locked ? "&#128274; Passcode Protected" : ARCardApp.escapeHtml(c.template)}
+              </span>
             </div>
             <div class="flex gap-2 mt-2" style="align-items:center;">
-              ${c.avatar_url
+              ${c.avatar_url && !c.locked
                 ? `<img src="${ARCardApp.escapeHtml(c.avatar_url)}" class="avatar-circle" alt="${ARCardApp.escapeHtml(c.name)}">`
                 : `<div class="avatar-circle">${ARCardApp.initials(c.name)}</div>`}
               <div>
@@ -119,7 +121,9 @@
                 <div class="muted" style="font-size:0.85rem;">${ARCardApp.escapeHtml(c.company)}</div>
               </div>
             </div>
-            <p class="muted mt-2" style="font-size:0.88rem; margin-bottom:0;">${ARCardApp.escapeHtml(c.bio)}</p>
+            <p class="muted mt-2" style="font-size:0.88rem; margin-bottom:0;">
+              ${c.locked ? "Protected card — enter security passcode upon opening to view contact details." : ARCardApp.escapeHtml(c.bio)}
+            </p>
           </div>
           <div class="flex gap-1" style="flex-wrap:wrap;">
             <a href="/card/${encodeURIComponent(c.card_id)}" class="btn btn-primary btn-sm">Open 3D AR Card</a>
