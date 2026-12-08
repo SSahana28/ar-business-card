@@ -17,6 +17,7 @@ class ARBusinessCardTests(unittest.TestCase):
 
         db.init_db()
         app_module.app.config["TESTING"] = True
+        self.app = app_module.app
         self.client = app_module.app.test_client()
 
     def tearDown(self) -> None:
@@ -37,7 +38,7 @@ class ARBusinessCardTests(unittest.TestCase):
         self.assertEqual(lookup.status_code, 200)
         self.assertEqual(lookup.get_json()["card"]["card_id"], "AR101")
 
-    def test_qr_printable_and_vcard(self) -> None:
+    def test_qr_printable_and_vcard_security_gate(self) -> None:
         qr = self.client.get("/api/cards/AR101/qr.png")
         self.assertEqual(qr.status_code, 200)
         self.assertTrue(qr.data.startswith(b"\x89PNG"))
@@ -45,6 +46,23 @@ class ARBusinessCardTests(unittest.TestCase):
         printable = self.client.get("/api/cards/AR101/printable.png")
         self.assertEqual(printable.status_code, 200)
         self.assertTrue(printable.data.startswith(b"\x89PNG"))
+
+        # Locked by default: private fields stripped & vCard returns 403
+        locked_json = self.client.get("/api/cards/AR101").get_json()["card"]
+        self.assertTrue(locked_json["locked"])
+        self.assertEqual(locked_json["phone"], "")
+        self.assertEqual(locked_json["email"], "")
+        self.assertEqual(self.client.get("/api/cards/AR101/vcard").status_code, 403)
+
+        # Wrong passcode rejected
+        bad = self.client.post("/api/cards/AR101/unlock", json={"passcode": "0000"})
+        self.assertEqual(bad.status_code, 401)
+
+        # Valid demo passcode unlocks card & vCard
+        ok = self.client.post("/api/cards/AR101/unlock", json={"passcode": "1234"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertFalse(ok.get_json()["card"]["locked"])
+        self.assertIn("9876543210", ok.get_json()["card"]["phone"])
 
         vcard = self.client.get("/api/cards/AR101/vcard")
         self.assertEqual(vcard.status_code, 200)
@@ -67,12 +85,22 @@ class ARBusinessCardTests(unittest.TestCase):
                 "phone": "+91 9000011111",
                 "email": "asha@visionlab.example",
                 "template": "glass-emerald",
+                "require_passcode": True,
+                "passcode": "pass77",
                 "portfolio": [{"title": "WebAR Demo", "description": "3D viewer", "url": "https://example.com"}],
             },
         )
         self.assertEqual(created.status_code, 201)
         card_id = created.get_json()["card"]["card_id"]
         self.assertEqual(card_id, "AR104")
+
+        # Separate anonymous viewer cannot access private fields until unlocking
+        anon = self.app.test_client()
+        anon_card = anon.get(f"/api/cards/{card_id}").get_json()["card"]
+        self.assertTrue(anon_card["locked"])
+        self.assertEqual(anon_card["phone"], "")
+        self.assertEqual(anon.post(f"/api/cards/{card_id}/unlock", json={"passcode": "pass77"}).status_code, 200)
+        self.assertEqual(anon.get(f"/api/cards/{card_id}").get_json()["card"]["phone"], "+91 9000011111")
 
         updated = self.client.put(f"/api/cards/{card_id}", json={"designation": "Lead AR Engineer"})
         self.assertEqual(updated.status_code, 200)
