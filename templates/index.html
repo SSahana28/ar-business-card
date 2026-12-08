@@ -2,68 +2,9 @@
 {% block title %}AR Business Card — Interactive WebAR Networking{% endblock %}
 
 {% block content %}
-{% if not current_user %}
-<section id="entry-gate" class="mt-3">
-  <div class="panel">
-    <div class="flex-between mb-2">
-      <div>
-        <span class="pill pill-amber">Account Verification</span>
-        <h1 style="margin:8px 0 4px;">Choose or Sign In to Your Individual Profile</h1>
-        <p class="muted" style="margin:0;">Before opening the workspace, sign in so you see which account you are using. Each person has an isolated profile, cards, and analytics.</p>
-      </div>
-      <button type="button" id="guest-preview-btn" class="btn btn-sm">Continue as Guest (View-Only)</button>
-    </div>
-
-    <div class="grid grid-2 mt-2">
-      <div class="panel" style="background:rgba(2,6,23,0.45);">
-        <h2 style="margin-top:0;">Sign In to Existing Profile</h2>
-        <form id="home-login-form">
-          <div class="field">
-            <label for="home-login-email">Email</label>
-            <input id="home-login-email" type="email" class="input" required placeholder="you@example.com" />
-          </div>
-          <div class="field">
-            <label for="home-login-pw">Password</label>
-            <input id="home-login-pw" type="password" class="input" required placeholder="••••••••" />
-          </div>
-          <button type="submit" class="btn btn-primary">Sign In &amp; Open Page</button>
-        </form>
-        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
-        <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">Quick Individual Demo Profiles:</div>
-        <div class="flex gap-1" style="flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm home-demo-btn" data-email="rahul@abctech.example" data-pw="rahul123">Rahul (AR101)</button>
-          <button type="button" class="btn btn-sm home-demo-btn" data-email="priya@xyzsolutions.example" data-pw="priya123">Priya (AR102)</button>
-          <button type="button" class="btn btn-sm home-demo-btn" data-email="kiran@digitalworld.example" data-pw="kiran123">Kiran (AR103)</button>
-        </div>
-      </div>
-
-      <div class="panel" style="background:rgba(2,6,23,0.45);">
-        <h2 style="margin-top:0;">Create Separate Individual Profile</h2>
-        <form id="home-reg-form">
-          <div class="field">
-            <label for="home-reg-name">Full Name</label>
-            <input id="home-reg-name" type="text" class="input" required placeholder="Asha Verma" />
-          </div>
-          <div class="field">
-            <label for="home-reg-email">Email</label>
-            <input id="home-reg-email" type="email" class="input" required placeholder="asha@example.com" />
-          </div>
-          <div class="field">
-            <label for="home-reg-pw">Password (min 6 chars)</label>
-            <input id="home-reg-pw" type="password" class="input" required minlength="6" placeholder="Create password" />
-          </div>
-          <button type="submit" class="btn btn-emerald">Create My Profile &amp; Enter</button>
-        </form>
-      </div>
-    </div>
-  </div>
-</section>
-{% endif %}
-
-<div id="hub-main" class="{% if not current_user %}hidden{% endif %}">
-{% if current_user %}
 <section class="mt-2">
   <div class="panel flex-between" style="padding:14px 20px;">
+    {% if current_user %}
     <div class="flex gap-2" style="align-items:center;">
       <span class="pill pill-emerald">&#128100; Active Account</span>
       <strong>{{ current_user.name }}</strong>
@@ -73,9 +14,20 @@
       <a href="/studio" class="btn btn-primary btn-sm">My Card Studio</a>
       <a href="/account" class="btn btn-sm">Switch Account</a>
     </div>
+    {% else %}
+    <div class="flex gap-2" style="align-items:center;">
+      <span class="pill pill-amber">&#128274; Active Session: Guest</span>
+      <span class="muted">Select or sign into your individual profile to manage your own cards.</span>
+    </div>
+    <div class="flex gap-1" style="flex-wrap:wrap;">
+      <a href="/account" class="btn btn-primary btn-sm">Sign In / Select Profile</a>
+      <a href="/studio" class="btn btn-emerald btn-sm">Create Individual Account</a>
+    </div>
+    {% endif %}
   </div>
 </section>
-{% endif %}
+
+<div id="hub-main">
 <section class="hero">
   <div>
     <span class="pill">Dynamic WebAR + QR + Flask Backend</span>
@@ -169,60 +121,6 @@
 {% block scripts %}
 <script>
   document.addEventListener("DOMContentLoaded", async () => {
-    const guestBtn = document.getElementById("guest-preview-btn");
-    if (guestBtn) {
-      guestBtn.onclick = () => {
-        document.getElementById("entry-gate").classList.add("hidden");
-        document.getElementById("hub-main").classList.remove("hidden");
-      };
-    }
-
-    const homeLogin = document.getElementById("home-login-form");
-    if (homeLogin) {
-      homeLogin.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          await ARCardApp.api("/api/auth/login", {
-            method: "POST",
-            body: JSON.stringify({
-              email: document.getElementById("home-login-email").value,
-              password: document.getElementById("home-login-pw").value,
-            }),
-          });
-          window.location.reload();
-        } catch (err) {
-          ARCardApp.toast(err.message, true);
-        }
-      };
-      document.querySelectorAll(".home-demo-btn").forEach((btn) => {
-        btn.onclick = () => {
-          document.getElementById("home-login-email").value = btn.dataset.email;
-          document.getElementById("home-login-pw").value = btn.dataset.pw;
-          homeLogin.requestSubmit();
-        };
-      });
-    }
-
-    const homeReg = document.getElementById("home-reg-form");
-    if (homeReg) {
-      homeReg.onsubmit = async (e) => {
-        e.preventDefault();
-        try {
-          await ARCardApp.api("/api/auth/register", {
-            method: "POST",
-            body: JSON.stringify({
-              name: document.getElementById("home-reg-name").value,
-              email: document.getElementById("home-reg-email").value,
-              password: document.getElementById("home-reg-pw").value,
-            }),
-          });
-          window.location.reload();
-        } catch (err) {
-          ARCardApp.toast(err.message, true);
-        }
-      };
-    }
-
     ARCardApp.attachTilt(document.getElementById("hero-card"));
     const grid = document.getElementById("showcase-grid");
     try {

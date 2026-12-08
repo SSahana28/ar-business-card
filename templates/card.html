@@ -60,7 +60,7 @@
                 Contact info, social links, intro video, and portfolio are protected. Enter the card owner's security passcode to unlock.
               </p>
               <form id="unlock-card-form" class="flex gap-1" style="flex-wrap:wrap;">
-                <input id="unlock-passcode" type="password" class="input" style="flex:1; min-width:180px;" placeholder="Enter security passcode" required autocomplete="off" />
+                <input id="unlock-passcode" type="text" inputmode="numeric" class="input" style="flex:1; min-width:180px; letter-spacing:0.15em;" placeholder="Enter card access PIN" required autocomplete="one-time-code" />
                 <button type="submit" class="btn btn-primary">Unlock Card</button>
               </form>
               <div id="unlock-error" class="mt-1 hidden" style="color: var(--danger); font-size: 0.88rem;"></div>

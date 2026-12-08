@@ -72,7 +72,7 @@
                 Enter the owner's security passcode to reveal contact details and AR buttons.
               </p>
               <form id="hud-unlock-form" class="flex gap-1">
-                <input id="hud-passcode" type="password" class="input" placeholder="Passcode" required autocomplete="off" />
+                <input id="hud-passcode" type="text" inputmode="numeric" class="input" style="letter-spacing:0.15em;" placeholder="Access PIN" required autocomplete="one-time-code" />
                 <button type="submit" class="btn btn-primary btn-sm">Unlock</button>
               </form>
               <div id="hud-unlock-err" class="mt-1 hidden" style="color:var(--danger); font-size:0.82rem;"></div>
