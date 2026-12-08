@@ -182,16 +182,52 @@ def init_db() -> None:
         existing_users = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]
         if existing_users == 0:
             _seed_demo_data(conn)
+        else:
+            _migrate_shared_demo_to_individual(conn)
+
+
+def _migrate_shared_demo_to_individual(conn: sqlite3.Connection) -> None:
+    """Split legacy shared demo@arcard.local cards into individual owner accounts."""
+    legacy = conn.execute("SELECT id FROM users WHERE email = 'demo@arcard.local'").fetchone()
+    if not legacy:
+        return
+    now = utc_now_iso()
+    mapping = [
+        ("AR101", "Rahul Kumar", "rahul@abctech.example", "rahul123"),
+        ("AR102", "Priya Sharma", "priya@xyzsolutions.example", "priya123"),
+        ("AR103", "Kiran Rao", "kiran@digitalworld.example", "kiran123"),
+    ]
+    for card_id, name, email, pw in mapping:
+        row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if not row:
+            cur = conn.execute(
+                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                (name, email, generate_password_hash(pw), now),
+            )
+            uid = cur.lastrowid
+        else:
+            uid = row["id"]
+        conn.execute(
+            "UPDATE cards SET user_id = ? WHERE card_id = ? AND user_id = ?",
+            (uid, card_id, legacy["id"]),
+        )
 
 
 def _seed_demo_data(conn: sqlite3.Connection) -> None:
-    """Populate three illustrative business cards and analytics events."""
+    """Populate separate individual accounts, their business cards, and analytics."""
     now = utc_now_iso()
-    cur = conn.execute(
-        "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-        ("Demo Account", "demo@arcard.local", generate_password_hash("demo1234"), now),
-    )
-    demo_user_id = cur.lastrowid
+    individual_accounts = [
+        ("AR101", "Rahul Kumar", "rahul@abctech.example", "rahul123"),
+        ("AR102", "Priya Sharma", "priya@xyzsolutions.example", "priya123"),
+        ("AR103", "Kiran Rao", "kiran@digitalworld.example", "kiran123"),
+    ]
+    owner_ids: dict[str, int] = {}
+    for card_id, name, email, pw in individual_accounts:
+        cur = conn.execute(
+            "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+            (name, email, generate_password_hash(pw), now),
+        )
+        owner_ids[card_id] = cur.lastrowid  # type: ignore[assignment]
 
     demo_cards = [
         {
@@ -291,7 +327,7 @@ def _seed_demo_data(conn: sqlite3.Connection) -> None:
             """,
             (
                 card["card_id"],
-                demo_user_id,
+                owner_ids[card["card_id"]],
                 card["name"],
                 card["designation"],
                 card["company"],
