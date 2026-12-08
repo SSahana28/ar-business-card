@@ -30,7 +30,13 @@
         </div>
         <div class="flex gap-1" style="flex-wrap:wrap;">
           <button type="submit" class="btn btn-primary">Sign In</button>
-          <button type="button" id="demo-login-btn" class="btn">Quick Demo Sign-In (AR101–AR103)</button>
+        </div>
+        <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;" />
+        <div class="muted" style="font-size:0.82rem; margin-bottom:8px;">Individual Demo Profiles (card passcode: <code>1234</code>):</div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm demo-login-btn" data-email="rahul@abctech.example" data-pw="rahul123">Rahul (AR101)</button>
+          <button type="button" class="btn btn-sm demo-login-btn" data-email="priya@xyzsolutions.example" data-pw="priya123">Priya (AR102)</button>
+          <button type="button" class="btn btn-sm demo-login-btn" data-email="kiran@digitalworld.example" data-pw="kiran123">Kiran (AR103)</button>
         </div>
       </form>
     </div>
@@ -447,11 +453,13 @@
       }
     };
 
-    document.getElementById("demo-login-btn").onclick = async () => {
-      document.getElementById("login-email").value = "demo@arcard.local";
-      document.getElementById("login-password").value = "demo1234";
-      document.getElementById("login-form").requestSubmit();
-    };
+    document.querySelectorAll(".demo-login-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.getElementById("login-email").value = btn.dataset.email;
+        document.getElementById("login-password").value = btn.dataset.pw;
+        document.getElementById("login-form").requestSubmit();
+      };
+    });
 
     document.getElementById("register-form").onsubmit = async (e) => {
       e.preventDefault();

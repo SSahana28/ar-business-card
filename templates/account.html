@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Individual Account &amp; Profile — AR Business Card{% endblock %}
+
+{% block content %}
+<section class="mt-3">
+  {% if current_user %}
+  <div class="panel">
+    <div class="flex-between" style="flex-wrap:wrap; gap:16px;">
+      <div class="flex gap-2" style="align-items:center;">
+        <div class="avatar-circle" id="acct-initials">AR</div>
+        <div>
+          <span class="pill pill-emerald">ACTIVE INDIVIDUAL PROFILE</span>
+          <h1 style="margin:6px 0 2px;">{{ current_user.name }}</h1>
+          <div class="muted">{{ current_user.email }}</div>
+        </div>
+      </div>
+      <div class="flex gap-1" style="flex-wrap:wrap;">
+        <a href="/" class="btn btn-primary">Continue to Hub</a>
+        <a href="/studio" class="btn btn-emerald">Open My Card Studio</a>
+        <button type="button" id="acct-logout-btn" class="btn btn-danger">Sign Out &amp; Switch Account</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel mt-3">
+    <div class="flex-between mb-2">
+      <h2 style="margin:0;">My Individual Cards</h2>
+      <a href="/studio" class="btn btn-sm">+ Create / Edit in Studio</a>
+    </div>
+    <div id="acct-cards" class="grid grid-3">
+      <div class="muted">Loading your cards...</div>
+    </div>
+  </div>
+  {% else %}
+  <div class="mb-2">
+    <span class="pill">Individual Account Portal</span>
+    <h1 style="margin:8px 0 4px;">Sign In or Create Your Individual Profile</h1>
+    <p class="muted" style="margin:0;">Each person has a separate login profile, private card workspace, and analytics dashboard.</p>
+  </div>
+
+  <div class="grid grid-2 mt-2">
+    <div class="panel">
+      <h2 style="margin-top:0;">Sign In to Your Profile</h2>
+      <form id="acct-login-form">
+        <div class="field">
+          <label for="acct-login-email">Email</label>
+          <input id="acct-login-email" type="email" class="input" required placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="acct-login-password">Password</label>
+          <input id="acct-login-password" type="password" class="input" required placeholder="••••••••" />
+        </div>
+        <button type="submit" class="btn btn-primary">Sign In</button>
+      </form>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;" />
+      <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">Or test with a separate individual demo profile:</div>
+      <div class="flex gap-1" style="flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm demo-acct-btn" data-email="rahul@abctech.example" data-pw="rahul123">Rahul (AR101)</button>
+        <button type="button" class="btn btn-sm demo-acct-btn" data-email="priya@xyzsolutions.example" data-pw="priya123">Priya (AR102)</button>
+        <button type="button" class="btn btn-sm demo-acct-btn" data-email="kiran@digitalworld.example" data-pw="kiran123">Kiran (AR103)</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0;">Register New Individual Profile</h2>
+      <form id="acct-reg-form">
+        <div class="field">
+          <label for="acct-reg-name">Full Name</label>
+          <input id="acct-reg-name" type="text" class="input" required placeholder="Asha Verma" />
+        </div>
+        <div class="field">
+          <label for="acct-reg-email">Email</label>
+          <input id="acct-reg-email" type="email" class="input" required placeholder="asha@example.com" />
+        </div>
+        <div class="field">
+          <label for="acct-reg-password">Password (min 6 chars)</label>
+          <input id="acct-reg-password" type="password" class="input" required minlength="6" placeholder="Create password" />
+        </div>
+        <button type="submit" class="btn btn-emerald">Create Individual Account</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ACTIVE_USER = {{ current_user | tojson }};
+  document.addEventListener("DOMContentLoaded", async () => {
+    if (ACTIVE_USER) {
+      document.getElementById("acct-initials").textContent = ARCardApp.initials(ACTIVE_USER.name);
+      document.getElementById("acct-logout-btn").onclick = async () => {
+        await ARCardApp.api("/api/auth/logout", { method: "POST" });
+        window.location.reload();
+      };
+      const container = document.getElementById("acct-cards");
+      try {
+        const { cards } = await ARCardApp.api("/api/cards?mine=1");
+        container.innerHTML = cards.length
+          ? cards.map((c) => `
+              <div class="panel" style="padding:14px;">
+                <div class="flex-between">
+                  <span class="pill">${ARCardApp.escapeHtml(c.card_id)}</span>
+                  <span class="pill ${c.is_protected ? "pill-amber" : "pill-emerald"}" style="font-size:0.72rem;">
+                    ${c.is_protected ? "&#128274; Protected" : "Open"}
+                  </span>
+                </div>
+                <h3 style="margin:10px 0 4px;">${ARCardApp.escapeHtml(c.name)}</h3>
+                <div class="muted" style="font-size:0.85rem;">${ARCardApp.escapeHtml(c.designation)}</div>
+                <div class="flex gap-1 mt-2">
+                  <a href="/card/${encodeURIComponent(c.card_id)}" class="btn btn-primary btn-sm">View Card</a>
+                  <a href="/studio" class="btn btn-sm">Edit in Studio</a>
+                </div>
+              </div>
+            `).join("")
+          : '<div class="muted">No cards yet. <a href="/studio">Create your first card in Studio</a>.</div>';
+      } catch (err) {
+        container.innerHTML = `<div style="color:var(--danger);">${ARCardApp.escapeHtml(err.message)}</div>`;
+      }
+      return;
+    }
+
+    document.getElementById("acct-login-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await ARCardApp.api("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: document.getElementById("acct-login-email").value,
+            password: document.getElementById("acct-login-password").value,
+          }),
+        });
+        window.location.href = "/";
+      } catch (err) {
+        ARCardApp.toast(err.message, true);
+      }
+    };
+
+    document.querySelectorAll(".demo-acct-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.getElementById("acct-login-email").value = btn.dataset.email;
+        document.getElementById("acct-login-password").value = btn.dataset.pw;
+        document.getElementById("acct-login-form").requestSubmit();
+      };
+    });
+
+    document.getElementById("acct-reg-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await ARCardApp.api("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("acct-reg-name").value,
+            email: document.getElementById("acct-reg-email").value,
+            password: document.getElementById("acct-reg-password").value,
+          }),
+        });
+        window.location.href = "/";
+      } catch (err) {
+        ARCardApp.toast(err.message, true);
+      }
+    };
+  });
+</script>
+{% endblock %}

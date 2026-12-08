@@ -20,7 +20,20 @@
         <a href="/scanner" class="nav-link {% if request.path == '/scanner' %}active{% endif %}">WebAR Scanner</a>
         <a href="/studio" class="nav-link {% if request.path == '/studio' %}active{% endif %}">Card Studio & Analytics</a>
         <a href="/card/AR101" class="nav-link {% if request.path.startswith('/card/') %}active{% endif %}">Sample 3D Card</a>
+        <a href="/account" class="nav-link {% if request.path == '/account' %}active{% endif %}">Account</a>
       </nav>
+      <div class="flex gap-1" style="align-items:center; flex-wrap:wrap;">
+        {% if current_user %}
+          <a href="/account" class="pill pill-emerald" title="Active individual account">
+            &#128100; {{ current_user.name }} ({{ current_user.email }})
+          </a>
+          <button type="button" id="nav-logout-btn" class="btn btn-sm">Switch / Sign Out</button>
+        {% else %}
+          <a href="/account" class="pill pill-amber">
+            &#128274; Not Signed In &bull; Select Account
+          </a>
+        {% endif %}
+      </div>
     </div>
   </header>
 
