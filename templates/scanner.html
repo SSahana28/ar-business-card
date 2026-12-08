@@ -70,7 +70,7 @@
 
             <div class="flex-between mt-2">
               <a id="hud-full-link" href="#" class="btn btn-primary btn-sm">Open Full 3D Card &amp; Portfolio</a>
-              <a id="hud-vcard-link" href="#" class="btn btn-emerald btn-sm">Save Contact (.vcf)</a>
+              <button type="button" id="hud-vcard-btn" class="btn btn-emerald btn-sm">Save Contact (.vcf)</button>
             </div>
           </div>
         </div>
@@ -175,7 +175,7 @@
     });
 
     document.getElementById("hud-full-link").href = `/card/${encodeURIComponent(card.card_id)}?src=${encodeURIComponent(sourceCode)}`;
-    document.getElementById("hud-vcard-link").href = `/api/cards/${encodeURIComponent(card.card_id)}/vcard?src=${encodeURIComponent(sourceCode)}`;
+    document.getElementById("hud-vcard-btn").onclick = () => ARCardApp.downloadVCard(card, sourceCode);
     document.getElementById("ar-hud").classList.remove("hidden");
   }
 

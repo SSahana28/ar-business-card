@@ -11,7 +11,7 @@
     </div>
     <div class="flex gap-1" style="flex-wrap:wrap;">
       <a href="/scanner?card={{ card.card_id }}" class="btn btn-primary">View in AR Camera</a>
-      <a href="/api/cards/{{ card.card_id }}/vcard" class="btn btn-emerald" id="top-vcard-btn">Save Contact (.vcf)</a>
+      <button type="button" class="btn btn-emerald save-vcard-btn" id="top-vcard-btn">Save Contact (.vcf)</button>
     </div>
   </div>
 
@@ -27,7 +27,7 @@
 
           <div class="flex-between">
             <span class="pill">{{ card.card_id }}</span>
-            <span class="pill pill-emerald">VERIFIED DYNAMIC PROFILE</span>
+            <span class="pill pill-emerald">INTERACTIVE AR CARD</span>
           </div>
 
           <div class="flex gap-2 mt-2" style="align-items: center;">
@@ -94,10 +94,10 @@
                 <span>Instagram</span>
               </a>
             {% endif %}
-            <a href="/api/cards/{{ card.card_id }}/vcard" class="action-node">
+            <button type="button" class="action-node save-vcard-btn">
               <span class="action-icon">&#128190;</span>
               <span>Save vCard</span>
-            </a>
+            </button>
           </div>
         </div>
       </div>
@@ -138,8 +138,8 @@
         <p class="muted" style="font-size:0.86rem;">Print or share this card. Scanning the QR or loading ID <strong>{{ card.card_id }}</strong> fetches live updates without rebuilding any app.</p>
         <img src="/api/cards/{{ card.card_id }}/printable.png" alt="Printable AR Card" style="width:100%; border-radius:12px; border:1px solid var(--border);" />
         <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
-          <a href="/api/cards/{{ card.card_id }}/printable.png?download=1" class="btn btn-primary btn-sm">Download Card PNG</a>
-          <a href="/api/cards/{{ card.card_id }}/qr.png" target="_blank" class="btn btn-sm">QR Code PNG</a>
+          <a href="/api/cards/{{ card.card_id }}/printable.png" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Printable Card</a>
+          <a href="/api/cards/{{ card.card_id }}/qr.png" target="_blank" rel="noopener" class="btn btn-sm">QR Code PNG</a>
         </div>
       </div>
 
@@ -168,6 +168,9 @@
     if (avatar) avatar.textContent = ARCardApp.initials(CARD_DATA.name);
 
     const src = new URLSearchParams(window.location.search).get("src") || "direct";
+    document.querySelectorAll(".save-vcard-btn").forEach((btn) => {
+      btn.addEventListener("click", () => ARCardApp.downloadVCard(CARD_DATA, src));
+    });
     document.querySelectorAll(".tracked-action").forEach((el) => {
       el.addEventListener("click", () => {
         ARCardApp.recordEvent(CARD_DATA.card_id, el.dataset.ev, src);

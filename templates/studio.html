@@ -182,8 +182,8 @@
             <div class="muted" style="font-size:0.85rem; margin-bottom:8px;">Printable AR Marker + QR Business Card</div>
             <img id="insp-printable" src="" alt="Printable AR Card" style="width:100%; border-radius:12px; border:1px solid var(--border);" />
             <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
-              <a id="insp-download-card" href="#" class="btn btn-emerald btn-sm">Download Printable Card PNG</a>
-              <a id="insp-download-qr" href="#" target="_blank" class="btn btn-sm">Open QR Code PNG</a>
+              <a id="insp-download-card" href="#" target="_blank" rel="noopener" class="btn btn-emerald btn-sm">Open Printable Card PNG</a>
+              <a id="insp-download-qr" href="#" target="_blank" rel="noopener" class="btn btn-sm">Open QR Code PNG</a>
             </div>
           </div>
 
@@ -281,7 +281,7 @@
     document.getElementById("insp-open-link").href = `/card/${encodeURIComponent(id)}`;
     document.getElementById("insp-scan-link").href = `/scanner?card=${encodeURIComponent(id)}`;
     document.getElementById("insp-printable").src = `/api/cards/${encodeURIComponent(id)}/printable.png?t=${Date.now()}`;
-    document.getElementById("insp-download-card").href = `/api/cards/${encodeURIComponent(id)}/printable.png?download=1`;
+    document.getElementById("insp-download-card").href = `/api/cards/${encodeURIComponent(id)}/printable.png`;
     document.getElementById("insp-download-qr").href = `/api/cards/${encodeURIComponent(id)}/qr.png`;
 
     try {
