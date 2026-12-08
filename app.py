@@ -38,7 +38,11 @@ from backend.qr_utils import (
     generate_vcard,
 )
 
-UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
+UPLOAD_DIR = (
+    "/tmp/ar_card_uploads"
+    if os.environ.get("VERCEL")
+    else os.path.join(BASE_DIR, "static", "uploads")
+)
 ALLOWED_IMAGE_EXTS = {"png", "jpg", "jpeg", "webp", "gif"}
 ALLOWED_VIDEO_EXTS = {"mp4", "webm"}
 ALLOWED_TEMPLATES = set(THEME_PALETTES.keys())
@@ -66,7 +70,8 @@ def _load_or_create_secret_key() -> str:
     env_key = os.environ.get("SECRET_KEY")
     if env_key:
         return env_key
-    key_path = os.path.join(BASE_DIR, "data", ".secret_key")
+    key_dir = "/tmp" if os.environ.get("VERCEL") else os.path.join(BASE_DIR, "data")
+    key_path = os.path.join(key_dir, ".secret_key")
     os.makedirs(os.path.dirname(key_path), exist_ok=True)
     if os.path.exists(key_path):
         with open(key_path, "r", encoding="utf-8") as fh:
@@ -87,6 +92,14 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 init_db()
 
 
+@app.before_request
+def ensure_db_ready() -> None:
+    """Ensure SQLite database is initialized (important for serverless cold /tmp)."""
+    from backend.db import get_db_path
+    if not os.path.exists(get_db_path()):
+        init_db()
+
+
 @app.after_request
 def apply_security_headers(response: Response) -> Response:
     """Attach standard browser security headers to every HTTP response."""
@@ -102,7 +115,7 @@ def _sanitize_url(raw: str | None, allow_local: bool = False) -> str:
     val = (raw or "").strip()
     if not val:
         return ""
-    if allow_local and val.startswith("/static/"):
+    if allow_local and (val.startswith("/static/") or val.startswith("/media/")):
         return val
     parsed = urlparse(val)
     if parsed.scheme in {"http", "https"} and parsed.netloc:
@@ -611,7 +624,15 @@ def api_upload_media() -> tuple[Response, int] | Response:
     dest = os.path.join(UPLOAD_DIR, unique_name)
     file.save(dest)
     media_type = "video" if ext in ALLOWED_VIDEO_EXTS else "image"
-    return jsonify({"url": f"/static/uploads/{unique_name}", "type": media_type}), 201
+    url_prefix = "/media" if os.environ.get("VERCEL") else "/static/uploads"
+    return jsonify({"url": f"{url_prefix}/{unique_name}", "type": media_type}), 201
+
+
+@app.route("/media/<path:filename>")
+def serve_uploaded_media(filename: str) -> Response:
+    """Serve uploaded media stored in UPLOAD_DIR (used on serverless /tmp)."""
+    from flask import send_from_directory
+    return send_from_directory(UPLOAD_DIR, filename)
 
 
 @app.route("/api/cards/<card_id>/qr.png", methods=["GET"])
