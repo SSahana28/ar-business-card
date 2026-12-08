@@ -89,4 +89,32 @@ window.ARCardApp = {
     const parts = String(name || "AR").trim().split(/\s+/);
     return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() || "").join("") || "AR";
   },
+
+  downloadVCard(card, source = "direct") {
+    if (!card) return;
+    const esc = (v) => String(v || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+    const lines = [
+      "BEGIN:VCARD",
+      "VERSION:3.0",
+      `FN:${esc(card.name)}`,
+      card.company ? `ORG:${esc(card.company)}` : "",
+      card.designation ? `TITLE:${esc(card.designation)}` : "",
+      card.phone ? `TEL;TYPE=CELL:${esc(card.phone)}` : "",
+      card.email ? `EMAIL;TYPE=INTERNET:${esc(card.email)}` : "",
+      card.website ? `URL:${esc(card.website)}` : "",
+      card.location ? `ADR;TYPE=WORK:;;${esc(card.location)};;;;` : "",
+      "END:VCARD",
+    ].filter(Boolean);
+    const blob = new Blob([lines.join("\r\n") + "\r\n"], { type: "text/vcard;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${String(card.name || card.card_id || "contact").replace(/[^A-Za-z0-9_-]+/g, "_")}.vcf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.recordEvent(card.card_id, "click_vcard", source);
+    this.toast("Contact card (.vcf) saved");
+  },
 };
