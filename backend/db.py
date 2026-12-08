@@ -18,7 +18,11 @@ DEFAULT_DB_PATH = os.path.join(BASE_DIR, "data", "ar_cards.db")
 
 def get_db_path() -> str:
     """Return the configured SQLite database file path."""
-    return os.environ.get("DATABASE_PATH", DEFAULT_DB_PATH)
+    if os.environ.get("DATABASE_PATH"):
+        return os.environ["DATABASE_PATH"]
+    if os.environ.get("VERCEL"):
+        return "/tmp/ar_cards.db"
+    return DEFAULT_DB_PATH
 
 
 @contextmanager
