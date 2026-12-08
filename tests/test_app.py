@@ -24,9 +24,39 @@ class ARBusinessCardTests(unittest.TestCase):
         self.tmp_dir.cleanup()
 
     def test_pages_and_health(self) -> None:
-        for path in ("/", "/scanner", "/studio", "/card/AR101", "/health"):
+        for path in ("/", "/account", "/scanner", "/studio", "/card/AR101", "/health"):
             resp = self.client.get(path)
             self.assertEqual(resp.status_code, 200, f"Failed on {path}")
+
+    def test_individual_profile_isolation_and_navbar_indicator(self) -> None:
+        # Anonymous visitor sees "Not Signed In" in navbar and entry gate
+        home_anon = self.client.get("/")
+        self.assertIn(b"Not Signed In", home_anon.data)
+
+        # Sign in as Rahul -> sees only AR101 and his active profile in navbar
+        login = self.client.post(
+            "/api/auth/login",
+            json={"email": "rahul@abctech.example", "password": "rahul123"},
+        )
+        self.assertEqual(login.status_code, 200)
+        mine = self.client.get("/api/cards?mine=1").get_json()["cards"]
+        self.assertEqual([c["card_id"] for c in mine], ["AR101"])
+
+        home_rahul = self.client.get("/")
+        self.assertIn(b"Rahul Kumar", home_rahul.data)
+        self.assertIn(b"rahul@abctech.example", home_rahul.data)
+
+        # Separate client signed in as Priya -> sees only AR102
+        priya_client = self.app.test_client()
+        self.assertEqual(
+            priya_client.post(
+                "/api/auth/login",
+                json={"email": "priya@xyzsolutions.example", "password": "priya123"},
+            ).status_code,
+            200,
+        )
+        priya_mine = priya_client.get("/api/cards?mine=1").get_json()["cards"]
+        self.assertEqual([c["card_id"] for c in priya_mine], ["AR102"])
 
     def test_seed_cards_and_lookup(self) -> None:
         resp = self.client.get("/api/cards")
