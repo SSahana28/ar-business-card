@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import time
 import uuid
 from typing import Any
 from urllib.parse import urlparse
@@ -54,6 +55,8 @@ VALID_EVENT_TYPES = {
     "click_vcard",
     "click_video",
     "click_portfolio",
+    "unlock_success",
+    "unlock_failed",
 }
 VALID_SOURCES = {"ar_camera", "qr", "manual_id", "direct", "offline_cache"}
 
@@ -143,15 +146,36 @@ def _current_user() -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-def _get_card_or_404(card_id: str) -> dict[str, Any]:
-    """Fetch a card by case-insensitive card_id or abort with 404."""
+def _get_card_row_or_404(card_id: str):
+    """Fetch raw card row by case-insensitive card_id or abort with 404."""
     normalized = card_id.strip().upper()
     with get_connection() as conn:
         row = conn.execute("SELECT * FROM cards WHERE UPPER(card_id) = ?", (normalized,)).fetchone()
-    card = serialize_card(row)
-    if card is None:
+    if row is None:
         abort(404, description=f"Card '{normalized}' not found.")
-    return card
+    return row
+
+
+def _can_access_card(row) -> bool:
+    """Return True if the card has no passcode, is owned by viewer, or is unlocked in session."""
+    pass_hash = row["passcode_hash"] if "passcode_hash" in row.keys() else ""
+    if not pass_hash:
+        return True
+    user_id = session.get("user_id")
+    if user_id and user_id == row["user_id"]:
+        return True
+    unlocked = session.get("unlocked_cards") or []
+    return row["card_id"].upper() in unlocked
+
+
+def _serialize_for_viewer(row) -> dict[str, Any]:
+    """Serialize card with private contact fields stripped when locked."""
+    return serialize_card(row, include_private=_can_access_card(row))  # type: ignore[return-value]
+
+
+def _get_card_or_404(card_id: str) -> dict[str, Any]:
+    """Fetch a card by case-insensitive card_id or abort with 404."""
+    return serialize_card(_get_card_row_or_404(card_id), include_private=True)  # type: ignore[return-value]
 
 
 def _record_event(card_id: str, event_type: str, source: str = "direct") -> None:
@@ -197,8 +221,9 @@ def studio_page() -> str:
 
 @app.route("/card/<card_id>")
 def card_viewer_page(card_id: str) -> str:
-    """Render the interactive 3D/AR digital business card view."""
-    card = _get_card_or_404(card_id)
+    """Render the interactive 3D/AR digital business card view (or security pass gate)."""
+    row = _get_card_row_or_404(card_id)
+    card = _serialize_for_viewer(row)
     src = request.args.get("src", "direct")
     _record_event(card["card_id"], "scan" if src in {"qr", "ar_camera"} else "view", src)
     return render_template("card.html", card=card)
@@ -297,12 +322,13 @@ def api_list_cards() -> Response:
                 "SELECT * FROM cards WHERE user_id = ? ORDER BY updated_at DESC",
                 (user["id"],),
             ).fetchall()
+            cards = [serialize_card(r, include_private=True) for r in rows]
         else:
             rows = conn.execute(
                 "SELECT * FROM cards WHERE is_public = 1 ORDER BY id ASC"
             ).fetchall()
+            cards = [_serialize_for_viewer(r) for r in rows]
 
-    cards = [serialize_card(r) for r in rows]
     return jsonify({"cards": cards})
 
 
@@ -331,14 +357,54 @@ def api_lookup_card() -> tuple[Response, int] | Response:
     if row is None:
         return jsonify({"error": f"No business card found matching '{raw}'."}), 404
 
-    return jsonify({"card": serialize_card(row)})
+    return jsonify({"card": _serialize_for_viewer(row)})
 
 
 @app.route("/api/cards/<card_id>", methods=["GET"])
 def api_get_card(card_id: str) -> Response:
-    """Return full JSON metadata for a single business card."""
-    card = _get_card_or_404(card_id)
-    return jsonify({"card": card})
+    """Return JSON metadata for a card (private fields masked when passcode-locked)."""
+    row = _get_card_row_or_404(card_id)
+    return jsonify({"card": _serialize_for_viewer(row)})
+
+
+@app.route("/api/cards/<card_id>/unlock", methods=["POST"])
+def api_unlock_card(card_id: str) -> tuple[Response, int] | Response:
+    """Verify the card's security passcode and unlock private fields for this session."""
+    row = _get_card_row_or_404(card_id)
+    pass_hash = row["passcode_hash"] if "passcode_hash" in row.keys() else ""
+    cid = row["card_id"].upper()
+
+    if not pass_hash:
+        return jsonify({"card": serialize_card(row, include_private=True)})
+
+    # Simple per-session brute-force cooldown (max 5 failed attempts per 60s)
+    attempts = session.get("unlock_attempts") or {}
+    entry = attempts.get(cid, {"count": 0, "until": 0})
+    now_ts = int(time.time())
+    if entry.get("until", 0) > now_ts:
+        wait_sec = entry["until"] - now_ts
+        return jsonify({"error": f"Too many wrong attempts. Try again in {wait_sec}s."}), 429
+
+    data = request.get_json(silent=True) or {}
+    passcode = str(data.get("passcode") or "").strip()
+    source = str(data.get("source") or "direct")
+
+    if not passcode or not check_password_hash(pass_hash, passcode):
+        count = int(entry.get("count", 0)) + 1
+        until = now_ts + 60 if count >= 5 else 0
+        attempts[cid] = {"count": 0 if count >= 5 else count, "until": until}
+        session["unlock_attempts"] = attempts
+        _record_event(cid, "unlock_failed", source)
+        return jsonify({"error": "Invalid security passcode."}), 401
+
+    attempts.pop(cid, None)
+    session["unlock_attempts"] = attempts
+    unlocked = list(session.get("unlocked_cards") or [])
+    if cid not in unlocked:
+        unlocked.append(cid)
+    session["unlocked_cards"] = unlocked
+    _record_event(cid, "unlock_success", source)
+    return jsonify({"card": serialize_card(row, include_private=True)})
 
 
 @app.route("/api/cards", methods=["POST"])
@@ -357,6 +423,15 @@ def api_create_card() -> tuple[Response, int] | Response:
     if template not in ALLOWED_TEMPLATES:
         template = "cyber-dark"
 
+    require_passcode = bool(data.get("require_passcode", True))
+    raw_passcode = str(data.get("passcode") or "").strip()
+    if require_passcode:
+        if len(raw_passcode) < 4:
+            return jsonify({"error": "Security passcode must be at least 4 characters."}), 400
+        passcode_hash = generate_password_hash(raw_passcode)
+    else:
+        passcode_hash = ""
+
     now = utc_now_iso()
     with get_connection() as conn:
         card_id = generate_next_card_id(conn)
@@ -366,8 +441,8 @@ def api_create_card() -> tuple[Response, int] | Response:
                 card_id, user_id, name, designation, company, phone, email,
                 website, location, linkedin, github, instagram, bio,
                 avatar_url, video_url, portfolio_json, template, is_public,
-                created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                passcode_hash, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 card_id,
@@ -387,7 +462,8 @@ def api_create_card() -> tuple[Response, int] | Response:
                 _sanitize_url(data.get("video_url"), allow_local=True),
                 json.dumps(_sanitize_portfolio(data.get("portfolio"))),
                 template,
-                1 if data.get("is_public", True) else 0,
+                1 if data.get("is_public", False) else 0,
+                passcode_hash,
                 now,
                 now,
             ),
@@ -405,7 +481,8 @@ def api_update_card(card_id: str) -> tuple[Response, int] | Response:
     if not user:
         return jsonify({"error": "Authentication required."}), 401
 
-    card = _get_card_or_404(card_id)
+    raw_row = _get_card_row_or_404(card_id)
+    card = serialize_card(raw_row, include_private=True)
     if card["user_id"] != user["id"]:
         return jsonify({"error": "You can only edit cards you own."}), 403
 
@@ -418,6 +495,21 @@ def api_update_card(card_id: str) -> tuple[Response, int] | Response:
     if template not in ALLOWED_TEMPLATES:
         template = card["template"]
 
+    existing_hash = raw_row["passcode_hash"] or ""
+    require_passcode = data.get("require_passcode", bool(existing_hash))
+    raw_passcode = str(data.get("passcode") or "").strip()
+    if require_passcode:
+        if raw_passcode:
+            if len(raw_passcode) < 4:
+                return jsonify({"error": "Security passcode must be at least 4 characters."}), 400
+            passcode_hash = generate_password_hash(raw_passcode)
+        elif existing_hash:
+            passcode_hash = existing_hash
+        else:
+            return jsonify({"error": "Enter a security passcode (min 4 characters) to enable protection."}), 400
+    else:
+        passcode_hash = ""
+
     with get_connection() as conn:
         conn.execute(
             """
@@ -425,7 +517,7 @@ def api_update_card(card_id: str) -> tuple[Response, int] | Response:
                 name = ?, designation = ?, company = ?, phone = ?, email = ?,
                 website = ?, location = ?, linkedin = ?, github = ?, instagram = ?,
                 bio = ?, avatar_url = ?, video_url = ?, portfolio_json = ?,
-                template = ?, is_public = ?, updated_at = ?
+                template = ?, is_public = ?, passcode_hash = ?, updated_at = ?
             WHERE card_id = ?
             """,
             (
@@ -449,6 +541,7 @@ def api_update_card(card_id: str) -> tuple[Response, int] | Response:
                 ),
                 template,
                 1 if data.get("is_public", card["is_public"]) else 0,
+                passcode_hash,
                 utc_now_iso(),
                 card["card_id"],
             ),
@@ -517,7 +610,8 @@ def api_card_qr(card_id: str) -> Response:
 @app.route("/api/cards/<card_id>/printable.png", methods=["GET"])
 def api_printable_card(card_id: str) -> Response:
     """Return high-resolution printable AR business card PNG with fiducial markers + QR."""
-    card = _get_card_or_404(card_id)
+    row = _get_card_row_or_404(card_id)
+    card = _serialize_for_viewer(row)
     png_bytes = generate_printable_card_bytes(card, _card_target_url(card["card_id"]))
     headers = {}
     if request.args.get("download") == "1":
@@ -526,9 +620,12 @@ def api_printable_card(card_id: str) -> Response:
 
 
 @app.route("/api/cards/<card_id>/vcard", methods=["GET"])
-def api_card_vcard(card_id: str) -> Response:
-    """Return contact vCard 3.0 payload (and optional download if requested)."""
-    card = _get_card_or_404(card_id)
+def api_card_vcard(card_id: str) -> tuple[Response, int] | Response:
+    """Return contact vCard 3.0 payload only when the card is unlocked."""
+    row = _get_card_row_or_404(card_id)
+    if not _can_access_card(row):
+        return jsonify({"error": "Security passcode required before accessing contact details."}), 403
+    card = serialize_card(row, include_private=True)
     _record_event(card["card_id"], "click_vcard", request.args.get("src", "direct"))
     vcf = generate_vcard(card)
     headers = {}
