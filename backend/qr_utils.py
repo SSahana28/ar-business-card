@@ -137,20 +137,29 @@ def generate_printable_card_bytes(card: dict[str, Any], target_url: str) -> byte
     # Divider line
     draw.rectangle([64, 305, 620, 307], fill=palette["panel"])
 
-    # Contact details
+    # Contact details (masked when card requires a security passcode)
     y_pos = 332
-    details = [
-        ("TEL", card.get("phone", "")),
-        ("MAIL", card.get("email", "")),
-        ("WEB", card.get("website", "")),
-        ("LOC", card.get("location", "")),
-    ]
-    for label, value in details:
-        if not value:
-            continue
-        draw.text((64, y_pos), f"{label}:", font=font_small, fill=accent)
-        draw.text((135, y_pos - 2), str(value)[:42], font=font_info, fill=palette["text"])
-        y_pos += 44
+    if card.get("is_protected") and card.get("locked"):
+        draw.text((64, y_pos), "SECURITY PASS PROTECTED", font=font_tag, fill=accent)
+        draw.text(
+            (64, y_pos + 40),
+            "Scan QR or enter Card ID + Passcode to view contact details.",
+            font=font_small,
+            fill=palette["muted"],
+        )
+    else:
+        details = [
+            ("TEL", card.get("phone", "")),
+            ("MAIL", card.get("email", "")),
+            ("WEB", card.get("website", "")),
+            ("LOC", card.get("location", "")),
+        ]
+        for label, value in details:
+            if not value:
+                continue
+            draw.text((64, y_pos), f"{label}:", font=font_small, fill=accent)
+            draw.text((135, y_pos - 2), str(value)[:42], font=font_info, fill=palette["text"])
+            y_pos += 44
 
     # QR code inside right panel
     qr_img = generate_qr_image(target_url, box_size=9, border=2).resize((260, 260), Image.Resampling.NEAREST)

@@ -44,7 +44,7 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def serialize_card(row: sqlite3.Row | None) -> dict[str, Any] | None:
+def serialize_card(row: sqlite3.Row | None, include_private: bool = True) -> dict[str, Any] | None:
     """Convert a card database row to a JSON-serializable dictionary."""
     if row is None:
         return None
@@ -54,6 +54,34 @@ def serialize_card(row: sqlite3.Row | None) -> dict[str, Any] | None:
             portfolio = []
     except json.JSONDecodeError:
         portfolio = []
+
+    is_protected = bool(row["passcode_hash"]) if "passcode_hash" in row.keys() else False
+    if not include_private:
+        return {
+            "id": row["id"],
+            "card_id": row["card_id"],
+            "user_id": row["user_id"],
+            "name": row["name"],
+            "designation": row["designation"],
+            "company": row["company"],
+            "phone": "",
+            "email": "",
+            "website": "",
+            "location": "",
+            "linkedin": "",
+            "github": "",
+            "instagram": "",
+            "bio": "",
+            "avatar_url": "",
+            "video_url": "",
+            "portfolio": [],
+            "template": row["template"],
+            "is_public": bool(row["is_public"]),
+            "is_protected": is_protected,
+            "locked": True,
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
 
     return {
         "id": row["id"],
@@ -75,6 +103,8 @@ def serialize_card(row: sqlite3.Row | None) -> dict[str, Any] | None:
         "portfolio": portfolio,
         "template": row["template"],
         "is_public": bool(row["is_public"]),
+        "is_protected": is_protected,
+        "locked": False,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -124,6 +154,7 @@ def init_db() -> None:
                 portfolio_json TEXT DEFAULT '[]',
                 template TEXT DEFAULT 'cyber-dark',
                 is_public INTEGER DEFAULT 1,
+                passcode_hash TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -142,6 +173,11 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_analytics_card_id ON analytics_events(card_id);
             """
         )
+
+        # Safe migration for existing databases created prior to passcode_hash
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(cards)").fetchall()}
+        if "passcode_hash" not in cols:
+            conn.execute("ALTER TABLE cards ADD COLUMN passcode_hash TEXT DEFAULT ''")
 
         existing_users = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]
         if existing_users == 0:
@@ -242,6 +278,7 @@ def _seed_demo_data(conn: sqlite3.Connection) -> None:
         },
     ]
 
+    demo_pass_hash = generate_password_hash("1234")
     for card in demo_cards:
         conn.execute(
             """
@@ -249,8 +286,8 @@ def _seed_demo_data(conn: sqlite3.Connection) -> None:
                 card_id, user_id, name, designation, company, phone, email,
                 website, location, linkedin, github, instagram, bio,
                 avatar_url, video_url, portfolio_json, template, is_public,
-                created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                passcode_hash, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
             """,
             (
                 card["card_id"],
@@ -270,6 +307,7 @@ def _seed_demo_data(conn: sqlite3.Connection) -> None:
                 card["video_url"],
                 json.dumps(card["portfolio"]),
                 card["template"],
+                demo_pass_hash,
                 now,
                 now,
             ),
