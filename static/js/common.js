@@ -118,3 +118,13 @@ window.ARCardApp = {
     this.toast("Contact card (.vcf) saved");
   },
 };
+
+document.addEventListener("DOMContentLoaded", () => {
+  const navLogout = document.getElementById("nav-logout-btn");
+  if (navLogout) {
+    navLogout.addEventListener("click", async () => {
+      await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+      window.location.href = "/";
+    });
+  }
+});
