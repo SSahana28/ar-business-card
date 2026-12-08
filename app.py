@@ -201,10 +201,22 @@ def _card_target_url(card_id: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+@app.context_processor
+def inject_current_user() -> dict[str, Any]:
+    """Expose active individual account metadata to all templates."""
+    return {"current_user": _current_user()}
+
+
 @app.route("/")
 def index_page() -> str:
-    """Render the landing and live project hub page."""
+    """Render the landing and account entry portal."""
     return render_template("index.html")
+
+
+@app.route("/account")
+def account_page() -> str:
+    """Render the individual account profile & switcher page."""
+    return render_template("account.html")
 
 
 @app.route("/scanner")
@@ -276,6 +288,7 @@ def api_auth_register() -> tuple[Response, int] | Response:
         conn.commit()
         user_id = cur.lastrowid
 
+    session.pop("unlocked_cards", None)
     session["user_id"] = user_id
     return jsonify({"user": {"id": user_id, "name": name, "email": email}}), 201
 
@@ -292,6 +305,7 @@ def api_auth_login() -> tuple[Response, int] | Response:
     if not row or not check_password_hash(row["password_hash"], password):
         return jsonify({"error": "Invalid email or password."}), 401
 
+    session.pop("unlocked_cards", None)
     session["user_id"] = row["id"]
     return jsonify({"user": {"id": row["id"], "name": row["name"], "email": row["email"]}})
 
@@ -300,6 +314,7 @@ def api_auth_login() -> tuple[Response, int] | Response:
 def api_auth_logout() -> Response:
     """Clear current user session."""
     session.pop("user_id", None)
+    session.pop("unlocked_cards", None)
     return jsonify({"ok": True})
 
 
