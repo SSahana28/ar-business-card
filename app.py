@@ -84,6 +84,16 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 init_db()
 
 
+@app.after_request
+def apply_security_headers(response: Response) -> Response:
+    """Attach standard browser security headers to every HTTP response."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(self)")
+    return response
+
+
 def _sanitize_url(raw: str | None, allow_local: bool = False) -> str:
     """Allow only safe http/https URLs (and optionally local /static/ paths)."""
     val = (raw or "").strip()
@@ -198,6 +208,12 @@ def card_viewer_page(card_id: str) -> str:
 def health_check() -> Response:
     """Health check endpoint for cloud hosting and monitoring."""
     return jsonify({"status": "ok", "service": "ar-business-card", "time": utc_now_iso()})
+
+
+@app.route("/robots.txt")
+def robots_txt() -> Response:
+    """Serve robots.txt for crawlers."""
+    return Response("User-agent: *\nAllow: /\nDisallow: /api/\n", mimetype="text/plain")
 
 
 # ---------------------------------------------------------------------------
@@ -511,16 +527,15 @@ def api_printable_card(card_id: str) -> Response:
 
 @app.route("/api/cards/<card_id>/vcard", methods=["GET"])
 def api_card_vcard(card_id: str) -> Response:
-    """Download contact as a standard .vcf file."""
+    """Return contact vCard 3.0 payload (and optional download if requested)."""
     card = _get_card_or_404(card_id)
     _record_event(card["card_id"], "click_vcard", request.args.get("src", "direct"))
     vcf = generate_vcard(card)
-    safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", card["name"]).strip("_") or card["card_id"]
-    return Response(
-        vcf,
-        mimetype="text/vcard; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{safe_slug}.vcf"'},
-    )
+    headers = {}
+    if request.args.get("download") == "1":
+        safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", card["name"]).strip("_") or card["card_id"]
+        headers["Content-Disposition"] = f'attachment; filename="{safe_slug}.vcf"'
+    return Response(vcf, mimetype="text/vcard; charset=utf-8", headers=headers)
 
 
 @app.route("/api/cards/<card_id>/events", methods=["POST"])

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: ar-business-card
+    name: webar-digital-card
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
