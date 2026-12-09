@@ -29,9 +29,10 @@ class ARBusinessCardTests(unittest.TestCase):
             self.assertEqual(resp.status_code, 200, f"Failed on {path}")
 
     def test_individual_profile_isolation_and_navbar_indicator(self) -> None:
-        # Anonymous visitor sees "Not Signed In" in navbar and entry gate
+        # Anonymous visitor sees "Not Signed In" in navbar and entrance sign-in gate
         home_anon = self.client.get("/")
         self.assertIn(b"Not Signed In", home_anon.data)
+        self.assertIn(b"Sign In to Your AR Business Card Account", home_anon.data)
 
         # Sign in as Rahul -> sees only AR101 and his active profile in navbar
         login = self.client.post(
@@ -45,6 +46,7 @@ class ARBusinessCardTests(unittest.TestCase):
         home_rahul = self.client.get("/")
         self.assertIn(b"Rahul Kumar", home_rahul.data)
         self.assertIn(b"rahul@abctech.example", home_rahul.data)
+        self.assertNotIn(b"Sign In to Your AR Business Card Account", home_rahul.data)
 
         # Separate client signed in as Priya -> sees only AR102
         priya_client = self.app.test_client()
