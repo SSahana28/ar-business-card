@@ -159,6 +159,21 @@
   </div>
 </section>
 
+{% if current_user %}
+<section class="mt-3">
+  <div class="flex-between mb-2">
+    <div>
+      <h2 style="margin: 0;">My Business Cards</h2>
+      <p class="muted" style="margin: 4px 0 0;">Cards owned by {{ current_user.name }} (unlocked automatically for you)</p>
+    </div>
+    <a href="/studio" class="btn btn-primary btn-sm">+ Create / Manage My Card</a>
+  </div>
+  <div id="my-home-grid" class="grid grid-3">
+    <div class="panel muted">Loading your cards...</div>
+  </div>
+</section>
+{% endif %}
+
 <section class="mt-3">
   <div class="flex-between mb-2">
     <div>
@@ -232,6 +247,49 @@
     }
 
     ARCardApp.attachTilt(document.getElementById("hero-card"));
+    const renderCardTile = (c) => `
+      <div class="panel flex" style="flex-direction:column; justify-content:space-between; gap:14px;">
+        <div>
+          <div class="flex-between">
+            <span class="pill">${ARCardApp.escapeHtml(c.card_id)}</span>
+            <span class="pill ${c.locked ? "pill-amber" : "pill-emerald"}" style="font-size:0.74rem;">
+              ${c.locked ? "&#128274; Passcode Protected" : ARCardApp.escapeHtml(c.template)}
+            </span>
+          </div>
+          <div class="flex gap-2 mt-2" style="align-items:center;">
+            ${c.avatar_url && !c.locked
+              ? `<img src="${ARCardApp.escapeHtml(c.avatar_url)}" class="avatar-circle" alt="${ARCardApp.escapeHtml(c.name)}">`
+              : `<div class="avatar-circle">${ARCardApp.initials(c.name)}</div>`}
+            <div>
+              <h3 style="margin:0;">${ARCardApp.escapeHtml(c.name)}</h3>
+              <div style="color:var(--accent); font-size:0.9rem; font-weight:600;">${ARCardApp.escapeHtml(c.designation)}</div>
+              <div class="muted" style="font-size:0.85rem;">${ARCardApp.escapeHtml(c.company)}</div>
+            </div>
+          </div>
+          <p class="muted mt-2" style="font-size:0.88rem; margin-bottom:0;">
+            ${c.locked ? "Protected card — enter security passcode upon opening to view contact details." : ARCardApp.escapeHtml(c.bio)}
+          </p>
+        </div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <a href="/card/${encodeURIComponent(c.card_id)}" class="btn btn-primary btn-sm">Open 3D AR Card</a>
+          <a href="/scanner?card=${encodeURIComponent(c.card_id)}" class="btn btn-sm">Test in Scanner</a>
+          <a href="/api/cards/${encodeURIComponent(c.card_id)}/printable.png" target="_blank" class="btn btn-sm">Printable PNG</a>
+        </div>
+      </div>
+    `;
+
+    const myGrid = document.getElementById("my-home-grid");
+    if (myGrid) {
+      try {
+        const { cards: myCards } = await ARCardApp.api("/api/cards?mine=1");
+        myGrid.innerHTML = myCards.length
+          ? myCards.map(renderCardTile).join("")
+          : '<div class="panel muted">You haven\'t created a card yet. <a href="/studio">Create your first card in Studio</a>.</div>';
+      } catch (err) {
+        myGrid.innerHTML = `<div class="panel" style="color:var(--danger);">${ARCardApp.escapeHtml(err.message)}</div>`;
+      }
+    }
+
     const grid = document.getElementById("showcase-grid");
     try {
       const { cards } = await ARCardApp.api("/api/cards");
@@ -239,36 +297,7 @@
         grid.innerHTML = '<div class="panel muted">No public cards yet. Create one in Card Studio!</div>';
         return;
       }
-      grid.innerHTML = cards.map((c) => `
-        <div class="panel flex" style="flex-direction:column; justify-content:space-between; gap:14px;">
-          <div>
-            <div class="flex-between">
-              <span class="pill">${ARCardApp.escapeHtml(c.card_id)}</span>
-              <span class="pill ${c.locked ? "pill-amber" : "pill-emerald"}" style="font-size:0.74rem;">
-                ${c.locked ? "&#128274; Passcode Protected" : ARCardApp.escapeHtml(c.template)}
-              </span>
-            </div>
-            <div class="flex gap-2 mt-2" style="align-items:center;">
-              ${c.avatar_url && !c.locked
-                ? `<img src="${ARCardApp.escapeHtml(c.avatar_url)}" class="avatar-circle" alt="${ARCardApp.escapeHtml(c.name)}">`
-                : `<div class="avatar-circle">${ARCardApp.initials(c.name)}</div>`}
-              <div>
-                <h3 style="margin:0;">${ARCardApp.escapeHtml(c.name)}</h3>
-                <div style="color:var(--accent); font-size:0.9rem; font-weight:600;">${ARCardApp.escapeHtml(c.designation)}</div>
-                <div class="muted" style="font-size:0.85rem;">${ARCardApp.escapeHtml(c.company)}</div>
-              </div>
-            </div>
-            <p class="muted mt-2" style="font-size:0.88rem; margin-bottom:0;">
-              ${c.locked ? "Protected card — enter security passcode upon opening to view contact details." : ARCardApp.escapeHtml(c.bio)}
-            </p>
-          </div>
-          <div class="flex gap-1" style="flex-wrap:wrap;">
-            <a href="/card/${encodeURIComponent(c.card_id)}" class="btn btn-primary btn-sm">Open 3D AR Card</a>
-            <a href="/scanner?card=${encodeURIComponent(c.card_id)}" class="btn btn-sm">Test in Scanner</a>
-            <a href="/api/cards/${encodeURIComponent(c.card_id)}/printable.png" target="_blank" class="btn btn-sm">Printable PNG</a>
-          </div>
-        </div>
-      `).join("");
+      grid.innerHTML = cards.map(renderCardTile).join("");
     } catch (err) {
       grid.innerHTML = `<div class="panel" style="color:var(--danger);">${ARCardApp.escapeHtml(err.message)}</div>`;
     }

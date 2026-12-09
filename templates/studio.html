@@ -161,8 +161,8 @@
               <input id="f-passcode" type="password" class="input" placeholder="e.g. 2026 (leave blank when editing to keep existing)" autocomplete="new-password" />
             </div>
             <label class="flex gap-1" style="align-items:center; font-size:0.86rem; cursor:pointer;">
-              <input id="f-is-public" type="checkbox" />
-              <span>Show card in public Hub &amp; Demo directory (details still stay locked if passcode is on)</span>
+              <input id="f-is-public" type="checkbox" checked />
+              <span>Show card in Live Registered Business Cards directory (details stay locked if passcode is on)</span>
             </label>
           </div>
 
@@ -269,7 +269,7 @@
     document.getElementById("save-card-btn").textContent = "Save & Generate AR Card";
     document.getElementById("card-form").reset();
     document.getElementById("f-require-passcode").checked = true;
-    document.getElementById("f-is-public").checked = false;
+    document.getElementById("f-is-public").checked = true;
     document.getElementById("passcode-field-wrap").classList.remove("hidden");
     document.getElementById("portfolio-list").innerHTML = "";
     addPortfolioRow();
