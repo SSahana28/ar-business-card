@@ -1,4 +1,4 @@
-"""SQLite database layer and demo data seeding for AR Business Card."""
+"""Database layer (PostgreSQL via pg8000 when configured, SQLite fallback) and demo seeding."""
 
 from __future__ import annotations
 
@@ -6,14 +6,30 @@ import json
 import os
 import re
 import sqlite3
+import ssl
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
+from urllib.parse import parse_qs, unquote, urlparse
 
 from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DB_PATH = os.path.join(BASE_DIR, "data", "ar_cards.db")
+
+
+def get_postgres_url() -> str:
+    """Return configured PostgreSQL connection URL if set in environment."""
+    for key in ("POSTGRES_URL", "DATABASE_URL", "POSTGRES_URL_NON_POOLING"):
+        val = (os.environ.get(key) or "").strip()
+        if val.startswith(("postgres://", "postgresql://")):
+            return val
+    return ""
+
+
+def using_postgres() -> bool:
+    """Return True when PostgreSQL is configured."""
+    return bool(get_postgres_url())
 
 
 def get_db_path() -> str:
@@ -25,14 +41,84 @@ def get_db_path() -> str:
     return DEFAULT_DB_PATH
 
 
+class _PgCursorWrapper:
+    """Wrap pg8000 cursor so rows behave like dicts / sqlite3.Row."""
+
+    def __init__(self, cursor: Any) -> None:
+        self._cur = cursor
+        self.lastrowid: int | None = None
+
+    def _to_dict(self, row: tuple[Any, ...] | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        cols = [d[0] for d in (self._cur.description or [])]
+        return dict(zip(cols, row))
+
+    def fetchone(self) -> dict[str, Any] | None:
+        return self._to_dict(self._cur.fetchone())
+
+    def fetchall(self) -> list[dict[str, Any]]:
+        rows = self._cur.fetchall()
+        cols = [d[0] for d in (self._cur.description or [])]
+        return [dict(zip(cols, r)) for r in rows]
+
+
+class _PgConnectionWrapper:
+    """Wrap pg8000 DB-API connection with sqlite3-compatible `?` placeholder translation."""
+
+    def __init__(self, raw_conn: Any) -> None:
+        self._conn = raw_conn
+        self.is_postgres = True
+
+    def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> _PgCursorWrapper:
+        pg_sql = sql.replace("?", "%s")
+        cur = self._conn.cursor()
+        cur.execute(pg_sql, tuple(params))
+        return _PgCursorWrapper(cur)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def _open_pg_connection() -> _PgConnectionWrapper:
+    """Connect to PostgreSQL using pure-Python pg8000."""
+    import pg8000.dbapi
+
+    parsed = urlparse(get_postgres_url())
+    query = parse_qs(parsed.query)
+    sslmode = (query.get("sslmode") or [""])[0].lower()
+    use_ssl = sslmode != "disable" and parsed.hostname not in {"localhost", "127.0.0.1"}
+    ssl_ctx = ssl.create_default_context() if use_ssl else None
+
+    raw = pg8000.dbapi.connect(
+        user=unquote(parsed.username or ""),
+        password=unquote(parsed.password or ""),
+        host=parsed.hostname or "localhost",
+        port=parsed.port or 5432,
+        database=(parsed.path or "/postgres").lstrip("/"),
+        ssl_context=ssl_ctx,
+    )
+    return _PgConnectionWrapper(raw)
+
+
 @contextmanager
-def get_connection() -> Iterator[sqlite3.Connection]:
-    """Open a SQLite connection and guarantee it is closed on exit."""
-    db_path = get_db_path()
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+def get_connection() -> Iterator[Any]:
+    """Open a PostgreSQL or SQLite connection and guarantee it is closed on exit."""
+    if using_postgres():
+        conn = _open_pg_connection()
+    else:
+        db_path = get_db_path()
+        os.makedirs(os.path.dirname(db_path), exist_ok=True)
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+
     try:
         yield conn
         conn.commit()
@@ -43,12 +129,21 @@ def get_connection() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def insert_returning_id(conn: Any, sql: str, params: tuple[Any, ...]) -> int:
+    """Execute an INSERT statement and return the newly generated row ID."""
+    if getattr(conn, "is_postgres", False):
+        row = conn.execute(f"{sql} RETURNING id", params).fetchone()
+        return int(row["id"])
+    cur = conn.execute(sql, params)
+    return int(cur.lastrowid)
+
+
 def utc_now_iso() -> str:
     """Return current UTC timestamp in ISO-8601 format."""
     return datetime.now(timezone.utc).isoformat()
 
 
-def serialize_card(row: sqlite3.Row | None, include_private: bool = True) -> dict[str, Any] | None:
+def serialize_card(row: Any, include_private: bool = True) -> dict[str, Any] | None:
     """Convert a card database row to a JSON-serializable dictionary."""
     if row is None:
         return None
@@ -114,7 +209,7 @@ def serialize_card(row: sqlite3.Row | None, include_private: bool = True) -> dic
     }
 
 
-def generate_next_card_id(conn: sqlite3.Connection) -> str:
+def generate_next_card_id(conn: Any) -> str:
     """Generate the next sequential card identifier (e.g. AR104)."""
     rows = conn.execute("SELECT card_id FROM cards").fetchall()
     max_num = 100
@@ -127,19 +222,21 @@ def generate_next_card_id(conn: sqlite3.Connection) -> str:
 
 def init_db() -> None:
     """Create database tables, indexes, and initial demo seed records."""
+    pk_col = "SERIAL PRIMARY KEY" if using_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
     with get_connection() as conn:
-        conn.executescript(
-            """
+        statements = [
+            f"""
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 name TEXT NOT NULL,
                 email TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL
-            );
-
+            )
+            """,
+            f"""
             CREATE TABLE IF NOT EXISTS cards (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 card_id TEXT UNIQUE NOT NULL,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 name TEXT NOT NULL,
@@ -161,27 +258,28 @@ def init_db() -> None:
                 passcode_hash TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_cards_card_id ON cards(card_id);
-            CREATE INDEX IF NOT EXISTS idx_cards_user_id ON cards(user_id);
-
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_cards_card_id ON cards(card_id)",
+            "CREATE INDEX IF NOT EXISTS idx_cards_user_id ON cards(user_id)",
+            f"""
             CREATE TABLE IF NOT EXISTS analytics_events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 card_id TEXT NOT NULL,
                 event_type TEXT NOT NULL,
                 source TEXT DEFAULT 'direct',
                 created_at TEXT NOT NULL
-            );
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_analytics_card_id ON analytics_events(card_id)",
+        ]
+        for stmt in statements:
+            conn.execute(stmt)
 
-            CREATE INDEX IF NOT EXISTS idx_analytics_card_id ON analytics_events(card_id);
-            """
-        )
-
-        # Safe migration for existing databases created prior to passcode_hash
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(cards)").fetchall()}
-        if "passcode_hash" not in cols:
-            conn.execute("ALTER TABLE cards ADD COLUMN passcode_hash TEXT DEFAULT ''")
+        if not getattr(conn, "is_postgres", False):
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(cards)").fetchall()}
+            if "passcode_hash" not in cols:
+                conn.execute("ALTER TABLE cards ADD COLUMN passcode_hash TEXT DEFAULT ''")
 
         existing_users = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]
         if existing_users == 0:
@@ -190,7 +288,7 @@ def init_db() -> None:
             _migrate_shared_demo_to_individual(conn)
 
 
-def _migrate_shared_demo_to_individual(conn: sqlite3.Connection) -> None:
+def _migrate_shared_demo_to_individual(conn: Any) -> None:
     """Split legacy shared demo@arcard.local cards into individual owner accounts."""
     legacy = conn.execute("SELECT id FROM users WHERE email = 'demo@arcard.local'").fetchone()
     if not legacy:
@@ -204,11 +302,11 @@ def _migrate_shared_demo_to_individual(conn: sqlite3.Connection) -> None:
     for card_id, name, email, pw in mapping:
         row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
         if not row:
-            cur = conn.execute(
+            uid = insert_returning_id(
+                conn,
                 "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
                 (name, email, generate_password_hash(pw), now),
             )
-            uid = cur.lastrowid
         else:
             uid = row["id"]
         conn.execute(
@@ -217,7 +315,7 @@ def _migrate_shared_demo_to_individual(conn: sqlite3.Connection) -> None:
         )
 
 
-def _seed_demo_data(conn: sqlite3.Connection) -> None:
+def _seed_demo_data(conn: Any) -> None:
     """Populate separate individual accounts, their business cards, and analytics."""
     now = utc_now_iso()
     individual_accounts = [
@@ -227,11 +325,15 @@ def _seed_demo_data(conn: sqlite3.Connection) -> None:
     ]
     owner_ids: dict[str, int] = {}
     for card_id, name, email, pw in individual_accounts:
-        cur = conn.execute(
-            "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-            (name, email, generate_password_hash(pw), now),
-        )
-        owner_ids[card_id] = cur.lastrowid  # type: ignore[assignment]
+        existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if existing:
+            owner_ids[card_id] = int(existing["id"])
+        else:
+            owner_ids[card_id] = insert_returning_id(
+                conn,
+                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                (name, email, generate_password_hash(pw), now),
+            )
 
     demo_cards = [
         {
@@ -320,6 +422,9 @@ def _seed_demo_data(conn: sqlite3.Connection) -> None:
 
     demo_pass_hash = generate_password_hash("1234")
     for card in demo_cards:
+        exists = conn.execute("SELECT id FROM cards WHERE card_id = ?", (card["card_id"],)).fetchone()
+        if exists:
+            continue
         conn.execute(
             """
             INSERT INTO cards (
