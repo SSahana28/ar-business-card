@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -27,8 +28,11 @@ from backend.db import (
     BASE_DIR,
     generate_next_card_id,
     get_connection,
+    get_db_path,
     init_db,
+    insert_returning_id,
     serialize_card,
+    using_postgres,
     utc_now_iso,
 )
 from backend.qr_utils import (
@@ -90,13 +94,18 @@ app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB upload cap
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 init_db()
+_pg_initialized = using_postgres()
 
 
 @app.before_request
 def ensure_db_ready() -> None:
-    """Ensure SQLite database is initialized (important for serverless cold /tmp)."""
-    from backend.db import get_db_path
-    if not os.path.exists(get_db_path()):
+    """Ensure SQLite or PostgreSQL schema and seed data exist."""
+    global _pg_initialized
+    if using_postgres():
+        if not _pg_initialized:
+            init_db()
+            _pg_initialized = True
+    elif not os.path.exists(get_db_path()):
         init_db()
 
 
@@ -115,7 +124,11 @@ def _sanitize_url(raw: str | None, allow_local: bool = False) -> str:
     val = (raw or "").strip()
     if not val:
         return ""
-    if allow_local and (val.startswith("/static/") or val.startswith("/media/")):
+    if allow_local and (
+        val.startswith("/static/")
+        or val.startswith("/media/")
+        or re.match(r"^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$", val)
+    ):
         return val
     parsed = urlparse(val)
     if parsed.scheme in {"http", "https"} and parsed.netloc:
@@ -149,14 +162,30 @@ def _sanitize_portfolio(items: Any) -> list[dict[str, str]]:
 def _current_user() -> dict[str, Any] | None:
     """Return the authenticated user dict for the active session, or None."""
     user_id = session.get("user_id")
+    user_email = session.get("user_email")
     if not user_id:
         return None
     with get_connection() as conn:
-        row = conn.execute(
-            "SELECT id, name, email, created_at FROM users WHERE id = ?",
-            (user_id,),
-        ).fetchone()
-    return dict(row) if row else None
+        if user_email:
+            row = conn.execute(
+                "SELECT id, name, email, created_at FROM users WHERE id = ? AND email = ?",
+                (user_id, user_email),
+            ).fetchone()
+            if not row:
+                row = conn.execute(
+                    "SELECT id, name, email, created_at FROM users WHERE email = ?",
+                    (user_email,),
+                ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT id, name, email, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+    if not row:
+        session.pop("user_id", None)
+        session.pop("user_email", None)
+        return None
+    return dict(row)
 
 
 def _get_card_row_or_404(card_id: str):
@@ -294,15 +323,16 @@ def api_auth_register() -> tuple[Response, int] | Response:
         existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
         if existing:
             return jsonify({"error": "An account with this email already exists."}), 409
-        cur = conn.execute(
+        user_id = insert_returning_id(
+            conn,
             "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
             (name, email, generate_password_hash(password), utc_now_iso()),
         )
         conn.commit()
-        user_id = cur.lastrowid
 
     session.pop("unlocked_cards", None)
     session["user_id"] = user_id
+    session["user_email"] = email
     return jsonify({"user": {"id": user_id, "name": name, "email": email}}), 201
 
 
@@ -320,6 +350,7 @@ def api_auth_login() -> tuple[Response, int] | Response:
 
     session.pop("unlocked_cards", None)
     session["user_id"] = row["id"]
+    session["user_email"] = row["email"]
     return jsonify({"user": {"id": row["id"], "name": row["name"], "email": row["email"]}})
 
 
@@ -327,6 +358,7 @@ def api_auth_login() -> tuple[Response, int] | Response:
 def api_auth_logout() -> Response:
     """Clear current user session."""
     session.pop("user_id", None)
+    session.pop("user_email", None)
     session.pop("unlocked_cards", None)
     return jsonify({"ok": True})
 
@@ -490,7 +522,7 @@ def api_create_card() -> tuple[Response, int] | Response:
                 _sanitize_url(data.get("video_url"), allow_local=True),
                 json.dumps(_sanitize_portfolio(data.get("portfolio"))),
                 template,
-                1 if data.get("is_public", False) else 0,
+                1 if data.get("is_public", True) else 0,
                 passcode_hash,
                 now,
                 now,
@@ -620,10 +652,17 @@ def api_upload_media() -> tuple[Response, int] | Response:
     if ext not in ALLOWED_IMAGE_EXTS and ext not in ALLOWED_VIDEO_EXTS:
         return jsonify({"error": "Unsupported file type. Allowed: png, jpg, webp, gif, mp4, webm."}), 400
 
+    media_type = "video" if ext in ALLOWED_VIDEO_EXTS else "image"
+    if os.environ.get("VERCEL") and media_type == "image":
+        raw_bytes = file.read()
+        if len(raw_bytes) <= 900 * 1024:
+            mime_ext = "jpeg" if ext == "jpg" else ext
+            encoded = base64.b64encode(raw_bytes).decode("ascii")
+            return jsonify({"url": f"data:image/{mime_ext};base64,{encoded}", "type": "image"}), 201
+
     unique_name = f"{uuid.uuid4().hex}.{ext}"
     dest = os.path.join(UPLOAD_DIR, unique_name)
     file.save(dest)
-    media_type = "video" if ext in ALLOWED_VIDEO_EXTS else "image"
     url_prefix = "/media" if os.environ.get("VERCEL") else "/static/uploads"
     return jsonify({"url": f"{url_prefix}/{unique_name}", "type": media_type}), 201
 
