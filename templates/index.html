@@ -2,6 +2,65 @@
 {% block title %}AR Business Card — Interactive WebAR Networking{% endblock %}
 
 {% block content %}
+{% if not current_user %}
+<section id="entrance-auth" class="mt-3">
+  <div class="panel">
+    <div class="flex-between mb-2">
+      <div>
+        <span class="pill">Individual Profile Entrance</span>
+        <h1 style="margin:8px 0 4px;">Sign In to Your AR Business Card Account</h1>
+        <p class="muted" style="margin:0;">Select or sign into your individual account before opening the workspace.</p>
+      </div>
+      <button type="button" id="guest-enter-btn" class="btn btn-sm">Continue as Guest (View-Only)</button>
+    </div>
+
+    <div class="grid grid-2 mt-2">
+      <div class="panel" style="background:rgba(2,6,23,0.45);">
+        <h2 style="margin-top:0;">Sign In</h2>
+        <form id="entrance-login-form">
+          <div class="field">
+            <label for="ent-login-email">Email</label>
+            <input id="ent-login-email" type="email" class="input" required placeholder="you@example.com" />
+          </div>
+          <div class="field">
+            <label for="ent-login-pw">Password</label>
+            <input id="ent-login-pw" type="password" class="input" required placeholder="••••••••" />
+          </div>
+          <button type="submit" class="btn btn-primary">Sign In &amp; Enter</button>
+        </form>
+        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+        <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">Quick Individual Demo Profiles:</div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm ent-demo-btn" data-email="rahul@abctech.example" data-pw="rahul123">Rahul (AR101)</button>
+          <button type="button" class="btn btn-sm ent-demo-btn" data-email="priya@xyzsolutions.example" data-pw="priya123">Priya (AR102)</button>
+          <button type="button" class="btn btn-sm ent-demo-btn" data-email="kiran@digitalworld.example" data-pw="kiran123">Kiran (AR103)</button>
+        </div>
+      </div>
+
+      <div class="panel" style="background:rgba(2,6,23,0.45);">
+        <h2 style="margin-top:0;">Create Separate Individual Account</h2>
+        <form id="entrance-reg-form">
+          <div class="field">
+            <label for="ent-reg-name">Full Name</label>
+            <input id="ent-reg-name" type="text" class="input" required placeholder="Asha Verma" />
+          </div>
+          <div class="field">
+            <label for="ent-reg-email">Email</label>
+            <input id="ent-reg-email" type="email" class="input" required placeholder="asha@example.com" />
+          </div>
+          <div class="field">
+            <label for="ent-reg-pw">Password (min 6 chars)</label>
+            <input id="ent-reg-pw" type="password" class="input" required minlength="6" placeholder="Create password" />
+          </div>
+          <button type="submit" class="btn btn-emerald">Create Profile &amp; Enter</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<div id="hub-main" class="{% if not current_user %}hidden{% endif %}">
 <section class="mt-2">
   <div class="panel flex-between" style="padding:14px 20px;">
     {% if current_user %}
@@ -16,18 +75,15 @@
     </div>
     {% else %}
     <div class="flex gap-2" style="align-items:center;">
-      <span class="pill pill-amber">&#128274; Active Session: Guest</span>
-      <span class="muted">Select or sign into your individual profile to manage your own cards.</span>
+      <span class="pill pill-amber">&#128274; Active Session: Guest (View-Only)</span>
+      <span class="muted">Sign in to manage your own cards.</span>
     </div>
     <div class="flex gap-1" style="flex-wrap:wrap;">
       <a href="/account" class="btn btn-primary btn-sm">Sign In / Select Profile</a>
-      <a href="/studio" class="btn btn-emerald btn-sm">Create Individual Account</a>
     </div>
     {% endif %}
   </div>
 </section>
-
-<div id="hub-main">
 <section class="hero">
   <div>
     <span class="pill">Dynamic WebAR + QR + Flask Backend</span>
@@ -121,6 +177,60 @@
 {% block scripts %}
 <script>
   document.addEventListener("DOMContentLoaded", async () => {
+    const guestBtn = document.getElementById("guest-enter-btn");
+    if (guestBtn) {
+      guestBtn.onclick = () => {
+        document.getElementById("entrance-auth").classList.add("hidden");
+        document.getElementById("hub-main").classList.remove("hidden");
+      };
+    }
+
+    const entLogin = document.getElementById("entrance-login-form");
+    if (entLogin) {
+      entLogin.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await ARCardApp.api("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({
+              email: document.getElementById("ent-login-email").value,
+              password: document.getElementById("ent-login-pw").value,
+            }),
+          });
+          window.location.reload();
+        } catch (err) {
+          ARCardApp.toast(err.message, true);
+        }
+      };
+      document.querySelectorAll(".ent-demo-btn").forEach((btn) => {
+        btn.onclick = () => {
+          document.getElementById("ent-login-email").value = btn.dataset.email;
+          document.getElementById("ent-login-pw").value = btn.dataset.pw;
+          entLogin.requestSubmit();
+        };
+      });
+    }
+
+    const entReg = document.getElementById("entrance-reg-form");
+    if (entReg) {
+      entReg.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await ARCardApp.api("/api/auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+              name: document.getElementById("ent-reg-name").value,
+              email: document.getElementById("ent-reg-email").value,
+              password: document.getElementById("ent-reg-pw").value,
+            }),
+          });
+          window.location.reload();
+        } catch (err) {
+          ARCardApp.toast(err.message, true);
+        }
+      };
+    }
+
     ARCardApp.attachTilt(document.getElementById("hero-card"));
     const grid = document.getElementById("showcase-grid");
     try {
